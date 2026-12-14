@@ -48,37 +48,20 @@ namespace OpenEphys.AcquisitionBoard
         public const int ID = 0x10003;
         public const uint MinimumVersion = 1;
 
+        // managed registers
         public const uint NULLPARAM = 0;
 
+        // constants
         public const int ChannelCount = 16;
-
         public const ushort DacMidScale = 32768;
-
         public const double VoltsPerDivision = 5.0 / DacMidScale;
 
         internal class NameConverter : DeviceNameConverter
         {
             public NameConverter()
-                : base(typeof(AnalogOut)) { }
+                : base(typeof(AnalogOut))
+            {
+            }
         }
-    }
-
-    /// <summary>
-    /// Specifies the analog sample representation.
-    /// </summary>
-    public enum AnalogIODataType
-    {
-        /// <summary>
-        /// Unsigned 16-bit integer 
-        /// </summary>
-        U16,
-        /// <summary>
-        /// Twos-complement encoded signed 16-bit integer
-        /// </summary>
-        S16,
-        /// <summary>
-        /// 32-bit floating point voltage.
-        /// </summary>
-        Volts
     }
 }

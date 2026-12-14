@@ -30,9 +30,15 @@ namespace OpenEphys.AcquisitionBoard
         /// Gets the buffered amplifier data array.
         /// </summary>
         /// <remarks>
-        /// Each row corresponds to an amplifier channel and each column to a sample. Channels of all selected
-        /// chips are concatenated in port order. Samples are represented as unsigned, offset binary encoded
-        /// 16-bit integers.
+        /// Amplifier samples are organized in an MxN matrix, with M rows representing amplifier channels and N
+        /// columns representing sample index. Channels of all selected chips are concatenated in port order, and
+        /// within each chip they follow the chip's input numbering. Each column is an M-channel vector of ADC
+        /// samples whose acquisition time is indicated by the corresponding elements in <see cref="DataFrame.Clock"/>
+        /// and <see cref="DataFrame.HubClock"/>. Each ADC sample is a 16-bit, offset binary value encoded as a
+        /// <see cref="ushort"/>. The following equation can be used to convert a sample to microvolts:
+        /// <code>
+        /// Electrode Voltage (µV) = 0.195 × (ADC Sample – 32768)
+        /// </code>
         /// </remarks>
         public Mat AmplifierData { get; }
 
@@ -40,9 +46,16 @@ namespace OpenEphys.AcquisitionBoard
         /// Gets the buffered auxiliary data array.
         /// </summary>
         /// <remarks>
-        /// Each selected chip contributes three rows, one per auxiliary input, and each column corresponds to
-        /// a sample. Auxiliary inputs are sampled at one quarter of the amplifier sample rate, so this array
-        /// has one quarter of the columns of <see cref="AmplifierData"/>.
+        /// Auxiliary samples are organized in a (3·C)xN matrix, where C is the number of selected chips: each
+        /// chip contributes three rows, representing auxiliary inputs 1 to 3, and N columns represent sample
+        /// index. Auxiliary inputs are sampled at one quarter of the amplifier sample rate, so N is one quarter
+        /// of the columns of <see cref="AmplifierData"/>. Each ADC sample is a 16-bit <see cref="ushort"/>. The
+        /// following equation can be used to convert a sample to volts:
+        /// <code>
+        /// Auxiliary Voltage (V) = 0.0000374 × ADC Sample
+        /// </code>
+        /// Note that auxiliary inputs have a 0.10-2.45V input range. Nonlinearities may occur if voltages
+        /// outside of this range are applied to auxiliary inputs.
         /// </remarks>
         public Mat AuxData { get; }
 
@@ -57,12 +70,12 @@ namespace OpenEphys.AcquisitionBoard
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
-    unsafe struct RhythmPayload
+    struct RhythmPayload
     {
         public ulong HubClock;
         public ulong Magic;
         public uint SampleCount;
 
-        // NB : Actual data sits beyond this, with variable size
+        // NB: Actual data sits beyond this, with variable size
     }
 }

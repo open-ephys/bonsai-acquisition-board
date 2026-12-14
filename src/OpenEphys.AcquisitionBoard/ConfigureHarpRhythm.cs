@@ -48,10 +48,11 @@ namespace OpenEphys.AcquisitionBoard
         {
             var deviceName = DeviceName;
             var deviceAddress = DeviceAddress;
+            var enable = Enable;
             return source.ConfigureAndLatchDevice(context =>
             {
                 var device = context.GetDeviceContext(deviceAddress, DeviceType);
-                device.WriteRegister(HarpRhythm.ENABLE, Enable ? 1u : 0u);
+                device.WriteRegister(HarpRhythm.ENABLE, enable ? 1u : 0u);
                 return DeviceManager.RegisterDevice(deviceName, device, DeviceType);
             });
         }
@@ -61,11 +62,16 @@ namespace OpenEphys.AcquisitionBoard
     {
         public const int ID = 0x10004;
         public const uint MinimumVersion = 1;
+
+        // managed registers
         public const uint ENABLE = 0;
+
         internal class NameConverter : DeviceNameConverter
         {
             public NameConverter()
-                : base(typeof(HarpRhythm)) { }
+                : base(typeof(HarpRhythm))
+            {
+            }
         }
     }
 }

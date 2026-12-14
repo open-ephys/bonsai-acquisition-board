@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.ComponentModel;
 using System.Reactive.Disposables;
 using OpenEphys.Onix1;
@@ -53,46 +53,47 @@ namespace OpenEphys.AcquisitionBoard
         public override IObservable<AcquisitionBoardContextTask> Process(IObservable<AcquisitionBoardContextTask> source)
         {
             var deviceAddress = DeviceAddress;
-            var hubId = this.hubId;
-            var i2cEnable = new[] { PortAI2CEnabled, PortBI2CEnabled, PortCI2CEnabled, PortDI2CEnabled };
+            var expectedHubId = hubId;
+            var portI2CEnabled = new[] { PortAI2CEnabled, PortBI2CEnabled, PortCI2CEnabled, PortDI2CEnabled };
             return source.ConfigureAndLatchController(context =>
             {
                 var hub = context.GetHub(deviceAddress);
-                if (hub.HardwareID != hubId)
+                if (hub.HardwareID != expectedHubId)
                 {
                     throw new InvalidOperationException($"Invalid hub ID. The connected board is '{hub.Description}' " +
-                        $"(hub ID {hub.HardwareID}), but this configuration node requires hub ID {hubId}. Make sure " +
+                        $"(hub ID {hub.HardwareID}), but this configuration node requires hub ID {expectedHubId}. Make sure " +
                         $"the configuration node matches the connected board model.");
                 }
 
                 var version = GetGatewareVersion(context, deviceAddress);
                 if (version < new Version(2, 0, 0))
                 {
-                    throw new InvalidOperationException($"The connected Rhythm board has gateware version {version}, which is not supported. Please update the board gateware to version 2.0.0 or later.");
+                    throw new InvalidOperationException($"The connected acquisition board has gateware version {version}, which is not supported. " +
+                        "Please update the board gateware to version 2.0.0 or later.");
                 }
                 GatewareVersion = CreateGatewareVersionString(version);
 
-                uint val = 0;
-                for (int i = 0; i < i2cEnable.Length; i++)
+                uint enableI2c = 0;
+                for (int i = 0; i < portI2CEnabled.Length; i++)
                 {
-                    if (i2cEnable[i])
+                    if (portI2CEnabled[i])
                     {
-                        val |= 1u << i;
+                        enableI2c |= 1u << i;
                     }
                 }
-                context.WriteRegister(deviceAddress, PortController.ENABLE_I2C, val);
+                context.WriteRegister(deviceAddress, PortController.ENABLE_I2C, enableI2c);
                 return Disposable.Empty;
             });
         }
 
         static Version GetGatewareVersion(ContextTask context, uint deviceAddress)
         {
-            uint val = (uint)context.ReadRegister(deviceAddress, PortController.GATEWARE_VERSION);
+            uint gatewareVersion = (uint)context.ReadRegister(deviceAddress, PortController.GATEWARE_VERSION);
 
-            int patch = (int)(val & 0xFF);
-            int minor = (int)((val >> 8) & 0xFF);
-            int major = (int)((val >> 16) & 0xFF);
-            int rc = (int)((val >> 24) & 0xFF);
+            int patch = (int)(gatewareVersion & 0xFF);
+            int minor = (int)((gatewareVersion >> 8) & 0xFF);
+            int major = (int)((gatewareVersion >> 16) & 0xFF);
+            int rc = (int)((gatewareVersion >> 24) & 0xFF);
 
             return new Version(major, minor, patch, rc);
         }
@@ -128,9 +129,11 @@ namespace OpenEphys.AcquisitionBoard
 
     static class PortController
     {
+        // managed registers
         public const uint GATEWARE_VERSION = 2; // Read only. Bits 7-0: patch, 15-8: minor, 23-16: major, 31-24: release candidate tag
         public const uint ENABLE_I2C = 0x00001001; // Bit i sets the mode of port i (0 = A, 1 = B, ...): 0 = dual MISO, 1 = MISO + I2C
 
+        // constants
         public const int GEN2_HUB_ID = 256; // Hub 0 hardware ID of the Gen2 Acquisition Board
         public const int GEN3_HUB_ID = 258; // Hub 0 hardware ID of the Gen3 Acquisition Board
     }

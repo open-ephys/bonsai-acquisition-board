@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
 using System.Xml.Serialization;
@@ -17,15 +17,6 @@ namespace OpenEphys.AcquisitionBoard
     /// </remarks>
     public abstract class AcquisitionBoardFactory : MultiDeviceFactory<AcquisitionBoardContextTask>
     {
-        const uint HEARTBEAT_ADDRESS = 0;
-        const uint MEM_USAGE_ADDR = 1;
-        const uint CONTROL_ADDR = 254u;
-
-        const uint RHYTHM_ADDR = 0x0101;
-        const uint TTLOUT_ADDR = 0x0102;
-        const uint ANALOGOUT_ADDR = 0x0103;
-        const uint HARP_ADDR = 0x0104;
-
         ConfigureRhythmDevice rhythm = new();
         ConfigureTTLOut ttlOutput = new();
         ConfigureAnalogOutput analogOutput = new();
@@ -120,13 +111,13 @@ namespace OpenEphys.AcquisitionBoard
 
         internal override void UpdateDeviceAddresses()
         {
-            PortControl.DeviceAddress = CONTROL_ADDR;
-            Heartbeat.DeviceAddress = HEARTBEAT_ADDRESS;
-            MemoryMonitor.DeviceAddress = MEM_USAGE_ADDR;
-            Rhythm.DeviceAddress = RHYTHM_ADDR;
-            TTLOutput.DeviceAddress = TTLOUT_ADDR;
-            AnalogOutput.DeviceAddress = ANALOGOUT_ADDR;
-            HarpRhythm.DeviceAddress = HARP_ADDR;
+            PortControl.DeviceAddress = 254;
+            Heartbeat.DeviceAddress = 0;
+            MemoryMonitor.DeviceAddress = 1;
+            Rhythm.DeviceAddress = 0x0101;
+            TTLOutput.DeviceAddress = 0x0102;
+            AnalogOutput.DeviceAddress = 0x0103;
+            HarpRhythm.DeviceAddress = 0x0104;
         }
 
         /// <summary>

@@ -61,14 +61,16 @@ namespace OpenEphys.AcquisitionBoard
         public const int ID = 0x10002;
         public const uint MinimumVersion = 1;
 
+        // managed registers
         public const uint NULLPARAM = 0;
-
         public const uint MODE = 1;
 
         internal class NameConverter : DeviceNameConverter
         {
             public NameConverter()
-                : base(typeof(TTLOut)) { }
+                : base(typeof(TTLOut))
+            {
+            }
         }
     }
 
@@ -142,6 +144,5 @@ namespace OpenEphys.AcquisitionBoard
         /// Specifies that pin 15 is high.
         /// </summary>
         Pin15 = 0x8000,
-
     }
 }

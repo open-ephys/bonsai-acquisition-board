@@ -40,7 +40,6 @@ namespace OpenEphys.AcquisitionBoard
                 {
                     var rhythmInfo = (RhythmDeviceInfo)deviceInfo;
                     var chipIds = rhythmInfo.ChipIds;
-                    var frameData = rhythmInfo.Context.GetDeviceFrames(rhythmInfo.DeviceAddress);
                     var bufferSize = rhythmInfo.BufferSize;
                     return Observable.Create<ExternalDataFrame>(observer =>
                     {
@@ -52,7 +51,7 @@ namespace OpenEphys.AcquisitionBoard
                                 activeStreams += HeadstageData.GetStreamsPerChip(chipId.Value);
                             }
                         }
-                        int adcOffset = 36 * activeStreams * sizeof(ushort);
+                        int adcOffset = RhythmDevice.WordsPerStream * activeStreams * sizeof(ushort);
 
                         TTLState[] ttlBuffer = new TTLState[bufferSize];
                         ushort[,] adcBuffer = new ushort[RhythmDevice.AdcChannels, bufferSize];
@@ -90,7 +89,9 @@ namespace OpenEphys.AcquisitionBoard
                             }
 
                         }, observer.OnError, observer.OnCompleted);
-                        return frameData.Subscribe(frameObserver);
+                        return rhythmInfo.Context
+                            .GetDeviceFrames(rhythmInfo.DeviceAddress)
+                            .SubscribeSafe(frameObserver);
                     });
                 });
         }

@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.ComponentModel;
 using OpenEphys.Onix1;
 
@@ -31,7 +31,7 @@ namespace OpenEphys.AcquisitionBoard
     [Description("Configures an Open Ephys Acquisition Board (Gen3).")]
     public class ConfigureAcquisitionBoardGen3 : AcquisitionBoardFactory
     {
-        const uint BNO_BASE_ADDR = 2u;
+        const uint BNO_BASE_ADDRESS = 2;
 
         readonly ConfigurePortController portControl = new(PortController.GEN3_HUB_ID);
         ConfigureDetachableBno055 bno055A = new();
@@ -197,7 +197,7 @@ namespace OpenEphys.AcquisitionBoard
             var bno055Devices = Bno055Devices;
             for (int i = 0; i < bno055Devices.Length; i++)
             {
-                bno055Devices[i].DeviceAddress = (uint)(BNO_BASE_ADDR + i * 2);
+                bno055Devices[i].DeviceAddress = (uint)(BNO_BASE_ADDRESS + i * 2);
             }
         }
 

@@ -55,12 +55,10 @@ namespace OpenEphys.AcquisitionBoard
                     var selectedPort = Port;
                     var rhythmInfo = (RhythmDeviceInfo)deviceInfo;
                     var chipIds = rhythmInfo.ChipIds;
-                    var frameData = rhythmInfo.Context.GetDeviceFrames(rhythmInfo.DeviceAddress);
                     var amplifierBufferSize = rhythmInfo.BufferSize;
-                    var auxBufferSize = rhythmInfo.BufferSize / 4;
+                    var auxBufferSize = rhythmInfo.BufferSize / RhythmDevice.AuxCommandCycle;
                     return Observable.Create<HeadstageDataFrame>(observer =>
                     {
-
                         // Parse for AllConnected
                         HeadstagePort effectivePort = selectedPort;
                         if (selectedPort.HasFlag(HeadstagePort.AllConnected))
@@ -98,7 +96,7 @@ namespace OpenEphys.AcquisitionBoard
                             totalStreams += GetStreamsPerChip(chipId.Value);
                             if (isPortSelected)
                             {
-                                totalAuxRows += 3;
+                                totalAuxRows += RhythmDevice.AuxInputsPerChip;
                                 totalAuxIndexes += 1;
                                 totalAmplifierRows += GetNumChannelsPerChip(chipId.Value);
                             }
@@ -122,13 +120,13 @@ namespace OpenEphys.AcquisitionBoard
                                 var numStreams = GetStreamsPerChip(chipId.Value);
                                 if (isPortSelected)
                                 {
-                                    // NB : Only AuxCmd2
+                                    // NB: Auxiliary inputs are read from the first stream of each chip only
                                     auxOffsets[auxIndex++] = totalStreams + currentStream;
                                     for (int s = 0; s < numStreams; s++)
                                     {
                                         for (int c = 0; c < streamChannels; c++)
                                         {
-                                            amplifierOffsets[amplifierIndex++] = (3 + c) * totalStreams + (currentStream + s);
+                                            amplifierOffsets[amplifierIndex++] = (RhythmDevice.AuxResultsPerStream + c) * totalStreams + (currentStream + s);
                                         }
                                     }
                                 }
@@ -152,12 +150,13 @@ namespace OpenEphys.AcquisitionBoard
                                 sampleCountBuffer[sampleIndex] = payload->SampleCount;
 
                                 var frameData = (ushort*)((byte*)payload + sizeof(RhythmPayload));
-                                var auxCmd = ((payload->SampleCount + 3) % 4);
-                                if (auxCmd != 3)
+                                // NB: Aux results arrive one sample period after their command was sent
+                                var auxCmd = (payload->SampleCount + (RhythmDevice.AuxCommandCycle - 1)) % RhythmDevice.AuxCommandCycle;
+                                if (auxCmd < RhythmDevice.AuxInputsPerChip)
                                 {
                                     for (int i = 0; i < totalAuxIndexes; i++)
                                     {
-                                        auxBuffer[i * 3 + auxCmd, sampleIndex / 4] = frameData[auxOffsets[i]];
+                                        auxBuffer[i * RhythmDevice.AuxInputsPerChip + auxCmd, sampleIndex / RhythmDevice.AuxCommandCycle] = frameData[auxOffsets[i]];
                                     }
                                 }
                                 for (int i = 0; i < totalAmplifierRows; i++)
@@ -181,7 +180,9 @@ namespace OpenEphys.AcquisitionBoard
                             }
 
                         }, observer.OnError, observer.OnCompleted);
-                        return frameData.Subscribe(frameObserver);
+                        return rhythmInfo.Context
+                            .GetDeviceFrames(rhythmInfo.DeviceAddress)
+                            .SubscribeSafe(frameObserver);
                     });
                 });
         }
@@ -195,49 +196,40 @@ namespace OpenEphys.AcquisitionBoard
         {
             if (magic != RhythmDevice.MAGIC_NUMBER)
             {
-                throw new InvalidOperationException("Invalid Rhythm data frame");
+                throw new InvalidOperationException("Invalid Rhythm data frame.");
             }
         }
 
-        internal static int GetStreamsPerChip(Rhd2000ChipId chipId)
+        internal static int GetStreamsPerChip(Rhd2000ChipId chipId) => chipId switch
         {
-            return chipId switch
-            {
-                Rhd2000ChipId.Rhd2164 => 2,
-                Rhd2000ChipId.Rhd2132 => 1,
-                Rhd2000ChipId.Rhd2216 => 1,
-                _ => throw new InvalidEnumArgumentException("Invalid chip ID: " + chipId),
-            };
-        }
+            Rhd2000ChipId.Rhd2164 => 2,
+            Rhd2000ChipId.Rhd2132 => 1,
+            Rhd2000ChipId.Rhd2216 => 1,
+            _ => throw new ArgumentOutOfRangeException(nameof(chipId), $"Unsupported chip ID: {chipId}."),
+        };
 
-        internal static int GetNumChannelsPerChip(Rhd2000ChipId chipId)
+        internal static int GetNumChannelsPerChip(Rhd2000ChipId chipId) => chipId switch
         {
-            return chipId switch
-            {
-                Rhd2000ChipId.Rhd2164 => 64,
-                Rhd2000ChipId.Rhd2132 => 32,
-                Rhd2000ChipId.Rhd2216 => 16,
-                _ => throw new InvalidEnumArgumentException("Invalid chip ID: " + chipId),
-            };
-        }
+            Rhd2000ChipId.Rhd2164 => 64,
+            Rhd2000ChipId.Rhd2132 => 32,
+            Rhd2000ChipId.Rhd2216 => 16,
+            _ => throw new ArgumentOutOfRangeException(nameof(chipId), $"Unsupported chip ID: {chipId}."),
+        };
 
-        internal static int GetNumChannelsPerStream(Rhd2000ChipId chipId)
+        internal static int GetNumChannelsPerStream(Rhd2000ChipId chipId) => chipId switch
         {
-            return chipId switch
-            {
-                Rhd2000ChipId.Rhd2164 => 32,
-                Rhd2000ChipId.Rhd2132 => 32,
-                Rhd2000ChipId.Rhd2216 => 16,
-                _ => throw new InvalidEnumArgumentException("Invalid chip ID: " + chipId),
-            };
-        }
+            Rhd2000ChipId.Rhd2164 => 32,
+            Rhd2000ChipId.Rhd2132 => 32,
+            Rhd2000ChipId.Rhd2216 => 16,
+            _ => throw new ArgumentOutOfRangeException(nameof(chipId), $"Unsupported chip ID: {chipId}."),
+        };
     }
 
     /// <summary>
     /// Specifies the headstage ports that can be selected for data acquisition.
     /// </summary>
     [Flags]
-    public enum HeadstagePort
+    public enum HeadstagePort : uint
     {
         /// <summary>
         /// Indicates that no headstage ports are selected.

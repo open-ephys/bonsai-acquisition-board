@@ -29,8 +29,16 @@ namespace OpenEphys.AcquisitionBoard
         /// Gets the buffered analog input data array.
         /// </summary>
         /// <remarks>
-        /// Each of the 8 rows corresponds to an analog input channel of the acquisition board and each column
-        /// to a sample. Samples are represented as raw, unsigned 16-bit ADC values.
+        /// Analog samples are organized in an 8xN matrix, with rows representing the analog inputs of the
+        /// acquisition board and N columns representing sample index. Each column is an 8-channel vector of ADC
+        /// samples whose acquisition time is indicated by the corresponding elements in
+        /// <see cref="DataFrame.Clock"/> and <see cref="DataFrame.HubClock"/>. Each ADC sample is a 16-bit
+        /// <see cref="ushort"/>. The analog front end differs between board models, so the following equations
+        /// can be used to convert a sample to volts:
+        /// <code>
+        /// Gen3: Voltage (V) = 5 – 0.00015258789 × ADC Sample
+        /// Gen2: Voltage (V) = 0.00015258789 × ADC Sample – 5.4096
+        /// </code>
         /// </remarks>
         public Mat AnalogData { get; }
 

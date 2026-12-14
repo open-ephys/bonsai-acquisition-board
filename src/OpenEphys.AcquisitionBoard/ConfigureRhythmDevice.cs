@@ -33,6 +33,15 @@ namespace OpenEphys.AcquisitionBoard
     public class ConfigureRhythmDevice : SingleDeviceFactory<AcquisitionBoardContextTask>
     {
         const string PortsCategory = "Port Configuration";
+        const uint InitFrameCount = 64;
+
+        // NB: InitFrameCount frames take 64 ms at the slowest sample rate (1 kHz); the rest is margin for the start itself
+        static readonly TimeSpan PreAcquisitionTimeout = TimeSpan.FromSeconds(1);
+
+        readonly BehaviorSubject<bool> boardLed = new(true);
+        readonly BehaviorSubject<uint> clockDivider = new(0);
+        int bufferSize = 32;
+
         /// <summary>
         /// Initializes a new instance of the <see cref="ConfigureRhythmDevice"/> class.
         /// </summary>
@@ -40,20 +49,13 @@ namespace OpenEphys.AcquisitionBoard
             base(typeof(RhythmDevice))
         {
         }
-        const uint initLen = 64;
-
-        // NB: initLen frames take 64 ms at the slowest sample rate (1 kHz); the rest is margin for the start itself
-        static readonly TimeSpan PreAcquisitionTimeout = TimeSpan.FromSeconds(1);
-
-        const int ReadSize = 24 * 1024;
-
-        BehaviorSubject<bool> boardLed = new(true);
-        BehaviorSubject<uint> clockDivider = new(0);
 
         /// <summary>
-        /// Gets or sets a value indicating the state of the on-board LEDs.
+        /// Gets or sets a value indicating whether the on-board LEDs are enabled.
         /// </summary>
-        /// <value><c>true</c> if the LEDs are enabled; otherwise, <c>false</c>.</value>
+        /// <remarks>
+        /// If set to true, the on-board LEDs show the board activity. If set to false, they are turned off.
+        /// </remarks>
         [Category(AcquisitionCategory)]
         [Description("Specifies whether the on-board LEDs are enabled.")]
         public bool BoardLeds
@@ -69,11 +71,13 @@ namespace OpenEphys.AcquisitionBoard
         }
 
         /// <summary>
-        /// Gets or sets the clock divider for the sample clock output
-        /// of the acquisition board.
+        /// Gets or sets the clock divider for the sample clock output of the acquisition board.
         /// </summary>
+        /// <remarks>
+        /// A value of 1 outputs the sample clock without division, a value of 2 divides it by 2, and so on.
+        /// </remarks>
         [Category(AcquisitionCategory)]
-        [Description("Clock divider for the sample clock output of the acquisition board.")]
+        [Description("The clock divider for the sample clock output of the acquisition board.")]
         [Range(1, 65535)]
         public uint ClockDivider
         {
@@ -83,72 +87,86 @@ namespace OpenEphys.AcquisitionBoard
             }
             set
             {
-                if (value < 1)
+                if (value < 1 || value > 65535)
                 {
-                    throw new ArgumentOutOfRangeException(nameof(value), "ClockDivider must be >= 1.");
+                    throw new ArgumentOutOfRangeException(nameof(ClockDivider), value, $"{nameof(ClockDivider)} must be between 1 and 65535.");
                 }
                 clockDivider.OnNext(value - 1);
             }
         }
 
         /// <summary>
-        /// Gets or sets the per-channel sampling rate of the amplifier.
+        /// Gets or sets the per-channel sampling rate of the headstages.
         /// </summary>
-        /// <value>A <see cref="AmplifierSampleRate"/> value defining the sampling frequency.</value>
         [Category(ConfigurationCategory)]
-        [Description("The per-channel sampling rate.")]
+        [Description("The per-channel sampling rate of the headstages.")]
         public AmplifierSampleRate SampleRate { get; set; } = AmplifierSampleRate.SampleRate30000Hz;
 
         /// <summary>
-        /// Gets or sets a value indicating whether external fast settle mode is enabled on channel 0.
+        /// Gets or sets a value indicating whether external fast settle is enabled.
         /// </summary>
-        /// <value><c>true</c> if external fast settle is enabled; otherwise, <c>false</c>.</value>
+        /// <remarks>
+        /// If set to true, TTL input 0 triggers a fast settle (blanking) of all connected amplifiers. If set
+        /// to false, the TTL inputs do not trigger fast settle.
+        /// </remarks>
         [Category(ConfigurationCategory)]
-        [Description("Specifies whether the external fast settle channel (channel 0) is enabled.")]
-        public bool ExternalFastSettleEnabled { get; set; }
+        [Description("Specifies whether external fast settle is enabled.")]
+        public bool ExternalFastSettleEnabled { get; set; } = false;
 
         /// <summary>
-        /// Gets or sets the lower cutoff bandwidth for the on-board analog amplifier filter.
+        /// Gets or sets the lower cutoff frequency of the amplifier on-chip analog filter in Hz.
         /// </summary>
-        /// <value>The lower cutoff frequency in Hertz (Hz).</value>
+        /// <remarks>
+        /// The amplifiers use the closest cutoff frequency that they can achieve.
+        /// </remarks>
         [Category(ConfigurationCategory)]
-        [Description("The lower bandwidth of the amplifier on-board analog filter (Hz).")]
-        public double LowerBandwidth { get; set; }
+        [Description("The lower cutoff frequency of the amplifier on-chip analog filter (Hz).")]
+        [Range(0.1, 500)]
+        public double LowerBandwidth { get; set; } = 1.0;
 
         /// <summary>
-        /// Gets or sets the upper cutoff bandwidth for the on-board analog amplifier filter.
+        /// Gets or sets the upper cutoff frequency of the amplifier on-chip analog filter in Hz.
         /// </summary>
-        /// <value>The upper cutoff frequency in Hertz (Hz).</value>
+        /// <remarks>
+        /// The amplifiers use the closest cutoff frequency that they can achieve.
+        /// </remarks>
         [Category(ConfigurationCategory)]
-        [Description("The upper bandwidth of the amplifier on-board analog filter (Hz).")]
-        public double UpperBandwidth { get; set; }
+        [Description("The upper cutoff frequency of the amplifier on-chip analog filter (Hz).")]
+        [Range(100, 20000)]
+        public double UpperBandwidth { get; set; } = 7500.0;
 
         /// <summary>
-        /// Gets or sets the cutoff frequency used by the DSP offset removal filter.
+        /// Gets or sets the cutoff frequency of the DSP offset removal filter in Hz.
         /// </summary>
-        /// <value>The high-pass filter cutoff frequency in Hertz (Hz).</value>
+        /// <remarks>
+        /// The available cutoff frequencies depend on the sample rate. The amplifiers use the closest one
+        /// to the requested value.
+        /// </remarks>
         [Category(ConfigurationCategory)]
         [Description("The cutoff frequency of the DSP offset removal filter (Hz).")]
-        public double DspCutoffFrequency { get; set; }
+        public double DspCutoffFrequency { get; set; } = 0.5;
 
         /// <summary>
-        /// Gets or sets a value indicating whether the DSP offset removal filter is active.
+        /// Gets or sets a value indicating whether the DSP offset removal filter is enabled.
         /// </summary>
-        /// <value><c>true</c> if DSP offset removal is enabled; otherwise, <c>false</c>.</value>
+        /// <remarks>
+        /// If set to true, the amplifiers remove the DC offset with a high-pass filter whose cutoff is set by
+        /// <see cref="DspCutoffFrequency"/>. If set to false, no offset removal is applied.
+        /// </remarks>
         [Category(ConfigurationCategory)]
         [Description("Specifies whether the DSP offset removal filter is enabled.")]
-        public bool DspEnabled { get; set; }
+        public bool DspEnabled { get; set; } = true;
 
         /// <summary>
         /// Gets or sets the buffer size.
         /// </summary>
         /// <remarks>
-        /// This property determines the number of samples that are collected
-        /// before data is propagated.
-        /// It is a multiple of 4 to be able to accommodate
-        /// the aux data which is sampled at fs/4.
+        /// This property determines the number of samples that are buffered for each channel before data is
+        /// propagated. Auxiliary inputs are sampled at one quarter of the sample rate, so the buffer size is always
+        /// a multiple of 4. If a value that is not a multiple of 4 is set, it is rounded up to the next multiple
+        /// of 4.
         /// </remarks>
-        [Description("Number of samples that are collected before data is propagated.")]
+        [Description("The number of samples that are buffered for each channel before data is propagated.")]
         [Category(ConfigurationCategory)]
         public int BufferSize
         {
@@ -183,8 +201,6 @@ namespace OpenEphys.AcquisitionBoard
         [Category(PortsCategory)]
         [Description("The SPI cable delay for port A.")]
         public uint PortACableDelay { get; set; } = 0;
-
-
 
         /// <summary>
         /// Gets or sets the chip identifier connected to port B1.
@@ -270,10 +286,6 @@ namespace OpenEphys.AcquisitionBoard
         [Description("The SPI cable delay for port D.")]
         public uint PortDCableDelay { get; set; } = 0;
 
-
-        int bufferSize = 32;
-
-
         /// <summary>
         /// Configures the Rhythm device.
         /// </summary>
@@ -288,9 +300,10 @@ namespace OpenEphys.AcquisitionBoard
             RhythmBoard board = null;
             var deviceAddress = DeviceAddress;
             var deviceName = DeviceName;
-            var buffersize = BufferSize;
+            var samplesPerBuffer = BufferSize;
             var chipIds = new Rhd2000ChipId?[8] { PortA1Chip, PortA2Chip, PortB1Chip, PortB2Chip, PortC1Chip, PortC2Chip, PortD1Chip, PortD2Chip };
             var portDelays = new uint[4] { PortACableDelay, PortBCableDelay, PortCCableDelay, PortDCableDelay };
+            var externalFastSettleEnabled = ExternalFastSettleEnabled;
             return source
                 .ConfigureAndLatchDevice(context =>
                 {
@@ -301,7 +314,7 @@ namespace OpenEphys.AcquisitionBoard
                     var dividerSubscription = clockDivider.Subscribe(value => board.SetClockDivider(value));
                     UploadCommonCommands(board);
                     ChangeSampleRate(board);
-                    var deviceInfo = new RhythmDeviceInfo(device, DeviceType, chipIds, buffersize);
+                    var deviceInfo = new RhythmDeviceInfo(device, DeviceType, chipIds, samplesPerBuffer);
                     SetCableDelays(board, portDelays);
                     board.SetContinuousRunMode(true);
                     EnableConnectedAmplifiers(board, chipIds);
@@ -310,10 +323,6 @@ namespace OpenEphys.AcquisitionBoard
                         dividerSubscription,
                         DeviceManager.RegisterDevice(deviceName, deviceInfo)
                         );
-                }).ConfigureDirectDevice(context =>
-                {
-
-                    return Disposable.Empty;
                 }).ConfigurePreAcquisition(deviceAddress, DeviceType, PreAcquisitionTimeout,
                 frames => ReadChipIds(frames, chipIds),
                 context =>
@@ -326,30 +335,29 @@ namespace OpenEphys.AcquisitionBoard
                     return Disposable.Create(() =>
                     {
                         UpdateRegisterConfiguration(board, false);
-                        board.EnableExternalFastSettle(ExternalFastSettleEnabled);
+                        board.EnableExternalFastSettle(externalFastSettleEnabled);
                     });
                 });
         }
 
-        static IObservable<oni.Frame> ReadChipIds(IObservable<oni.Frame> frames, Rhd2000ChipId?[] chipIds)
+        static unsafe IObservable<oni.Frame> ReadChipIds(IObservable<oni.Frame> frames, Rhd2000ChipId?[] chipIds)
         {
-            const int adcChannels = 35;
             // NB: only the enabled streams are present in each frame (an RHD2164 uses two)
             var numStreams = chipIds
                 .Where(c => c.HasValue)
                 .Sum(c => c.Value == Rhd2000ChipId.Rhd2164 ? 2 : 1);
-            var data = new ushort[numStreams, adcChannels, initLen];
+            var data = new ushort[numStreams, RhythmDevice.ResultsPerStream, InitFrameCount];
             var frameIndex = 0;
             return frames
-                .Take((int)initLen)
+                .Take((int)InitFrameCount)
                 .Do(frame =>
                 {
                     var frameData = frame.GetData<ushort>();
-                    for (int result = 0; result < adcChannels; result++)
+                    for (int result = 0; result < RhythmDevice.ResultsPerStream; result++)
                     {
                         for (int stream = 0; stream < numStreams; stream++)
                         {
-                            data[stream, result, frameIndex] = frameData[10 + result * numStreams + stream];
+                            data[stream, result, frameIndex] = frameData[sizeof(RhythmPayload) / sizeof(ushort) + result * numStreams + stream];
                         }
                     }
                     frameIndex++;
@@ -359,11 +367,9 @@ namespace OpenEphys.AcquisitionBoard
                 () => VerifyChipIds(data, chipIds));
         }
 
-
         void ChangeSampleRate(RhythmBoard board)
         {
             board.SetSampleRate(SampleRate);
-
 
             // Set up an RHD2000 register object using this sample rate to
             // optimize MUX-related register settings.
@@ -371,10 +377,9 @@ namespace OpenEphys.AcquisitionBoard
             Rhd2000Registers chipRegisters = new Rhd2000Registers(sampleRate);
             var commandList = new List<int>();
 
-
-            // For the AuxCmd3 slot, we will create three command sequences.  All sequences
-            // will configure and read back the RHD2000 chip registers, but one sequence will
-            // also run ADC calibration.  Another sequence will enable amplifier 'fast settle'.
+            // For the AuxCmd3 slot, three command sequences are created, one per RAM bank. All of them
+            // configure and read back the RHD2000 chip registers. The sequence in bank 0 also runs ADC
+            // calibration, and the one in bank 2 also enables amplifier fast settle.
 
             // Before generating register configuration command sequences, set amplifier
             // bandwidth parameters.
@@ -414,9 +419,8 @@ namespace OpenEphys.AcquisitionBoard
             Rhd2000Registers chipRegisters = new Rhd2000Registers(sampleRate);
             var commandList = new List<int>();
 
-            // Create a command list for the AuxCmd1 slot.  This command sequence will create a 250 Hz,
-            // zero-amplitude sine wave (i.e., a flatline).  We will change this when we want to perform
-            // impedance testing.
+            // Create a command list for the AuxCmd1 slot. This command sequence is a placeholder: it drives
+            // the impedance test DAC with a 250 Hz, zero-amplitude sine wave (i.e., a flatline).
             var sequenceLength = chipRegisters.CreateCommandListZcheckDac(commandList, 250, 0);
             board.UploadCommandList(commandList, AuxCmdSlot.AuxCmd1, 0);
             board.SelectAuxCommandLength(AuxCmdSlot.AuxCmd1, 0, sequenceLength - 1);
@@ -425,8 +429,8 @@ namespace OpenEphys.AcquisitionBoard
             board.SelectAuxCommandBank(BoardPort.PortC, AuxCmdSlot.AuxCmd1, 0);
             board.SelectAuxCommandBank(BoardPort.PortD, AuxCmdSlot.AuxCmd1, 0);
 
-            // Next, we'll create a command list for the AuxCmd2 slot.  This command sequence
-            // will sample the temperature sensor and other auxiliary ADC inputs.
+            // Create a command list for the AuxCmd2 slot. This command sequence samples the temperature
+            // sensor and the auxiliary ADC inputs.
             sequenceLength = chipRegisters.CreateCommandListTempSensor(commandList);
             board.UploadCommandList(commandList, AuxCmdSlot.AuxCmd2, 0);
             board.SelectAuxCommandLength(AuxCmdSlot.AuxCmd2, 0, sequenceLength - 1);
@@ -478,6 +482,7 @@ namespace OpenEphys.AcquisitionBoard
             board.SetCableDelay(BoardPort.PortC, (int)portDelays[2]);
             board.SetCableDelay(BoardPort.PortD, (int)portDelays[3]);
         }
+
         static Rhd2000ChipId? ReadDeviceId(ushort[,,] data, int stream)
         {
             // First, check ROM registers 32-36 to verify that they hold 'INTAN', and
@@ -502,13 +507,13 @@ namespace OpenEphys.AcquisitionBoard
                 return null;
             }
 
-            var chipId = (Rhd2000ChipId)data[stream, 2, 19]; // chip ID (Register 63)
-            if (!Enum.IsDefined(typeof(Rhd2000ChipId), chipId))
+            return data[stream, 2, 19] switch // chip ID (Register 63)
             {
-                return null;
-            }
-
-            return chipId;
+                1 => Rhd2000ChipId.Rhd2132,
+                2 => Rhd2000ChipId.Rhd2216,
+                4 => Rhd2000ChipId.Rhd2164,
+                _ => null
+            };
         }
 
         static void CheckRhd2164Miso(ushort[,,] data, int stream)
@@ -551,7 +556,6 @@ namespace OpenEphys.AcquisitionBoard
                 stream += expectedId.Value == Rhd2000ChipId.Rhd2164 ? 2 : 1;
             }
         }
-
     }
 
     static class RhythmDevice
@@ -559,61 +563,71 @@ namespace OpenEphys.AcquisitionBoard
         public const int ID = 65537;
         public const uint MinimumVersion = 1;
 
-        internal const uint ENABLE = 0;
-        internal const uint MODE = 1;
-        internal const uint MAX_TIMESTEP = 2;
-        internal const uint CABLE_DELAY = 3;
-        internal const uint AUXCMD_BANK_1 = 4;
-        internal const uint AUXCMD_BANK_2 = 5;
-        internal const uint AUXCMD_BANK_3 = 6;
-        internal const uint MAX_AUXCMD_INDEX_1 = 7;
-        internal const uint MAX_AUXCMD_INDEX_2 = 8;
-        internal const uint MAX_AUXCMD_INDEX_3 = 9;
-        internal const uint LOOP_AUXCMD_INDEX_1 = 10;
-        internal const uint LOOP_AUXCMD_INDEX_2 = 11;
-        internal const uint LOOP_AUXCMD_INDEX_3 = 12;
-        internal const uint DATA_STREAM_1_8_SEL = 13;
-        internal const uint DATA_STREAM_9_16_SEL = 14;
-        internal const uint DATA_STREAM_EN = 15;
-        internal const uint EXTERNAL_FAST_SETTLE = 16;
-        internal const uint EXTERNAL_DIGOUT_A = 17;
-        internal const uint EXTERNAL_DIGOUT_B = 18;
-        internal const uint EXTERNAL_DIGOUT_C = 19;
-        internal const uint EXTERNAL_DIGOUT_D = 20;
-        internal const uint SYNC_CLKOUT_DIVIDE = 21;
-        internal const uint DAC_CTL = 22;
-        internal const uint DAC_SEL_1 = 23;
-        internal const uint DAC_SEL_2 = 24;
-        internal const uint DAC_SEL_3 = 25;
-        internal const uint DAC_SEL_4 = 26;
-        internal const uint DAC_SEL_5 = 27;
-        internal const uint DAC_SEL_6 = 28;
-        internal const uint DAC_SEL_7 = 29;
-        internal const uint DAC_SEL_8 = 30;
-        internal const uint DAC_THRESH_1 = 31;
-        internal const uint DAC_THRESH_2 = 32;
-        internal const uint DAC_THRESH_3 = 33;
-        internal const uint DAC_THRESH_4 = 34;
-        internal const uint DAC_THRESH_5 = 35;
-        internal const uint DAC_THRESH_6 = 36;
-        internal const uint DAC_THRESH_7 = 37;
-        internal const uint DAC_THRESH_8 = 38;
-        internal const uint HPF = 39;
-        internal const uint SPI_RUNNING = 40;
+        // managed registers
+        public const uint ENABLE = 0;
+        public const uint MODE = 1;
+        public const uint MAX_TIMESTEP = 2;
+        public const uint CABLE_DELAY = 3;
+        public const uint AUXCMD_BANK_1 = 4;
+        public const uint AUXCMD_BANK_2 = 5;
+        public const uint AUXCMD_BANK_3 = 6;
+        public const uint MAX_AUXCMD_INDEX_1 = 7;
+        public const uint MAX_AUXCMD_INDEX_2 = 8;
+        public const uint MAX_AUXCMD_INDEX_3 = 9;
+        public const uint LOOP_AUXCMD_INDEX_1 = 10;
+        public const uint LOOP_AUXCMD_INDEX_2 = 11;
+        public const uint LOOP_AUXCMD_INDEX_3 = 12;
+        public const uint DATA_STREAM_1_8_SEL = 13;
+        public const uint DATA_STREAM_9_16_SEL = 14;
+        public const uint DATA_STREAM_EN = 15;
+        public const uint EXTERNAL_FAST_SETTLE = 16;
+        public const uint EXTERNAL_DIGOUT_A = 17;
+        public const uint EXTERNAL_DIGOUT_B = 18;
+        public const uint EXTERNAL_DIGOUT_C = 19;
+        public const uint EXTERNAL_DIGOUT_D = 20;
+        public const uint SYNC_CLKOUT_DIVIDE = 21;
+        public const uint DAC_CTL = 22;
+        public const uint DAC_SEL_1 = 23;
+        public const uint DAC_SEL_2 = 24;
+        public const uint DAC_SEL_3 = 25;
+        public const uint DAC_SEL_4 = 26;
+        public const uint DAC_SEL_5 = 27;
+        public const uint DAC_SEL_6 = 28;
+        public const uint DAC_SEL_7 = 29;
+        public const uint DAC_SEL_8 = 30;
+        public const uint DAC_THRESH_1 = 31;
+        public const uint DAC_THRESH_2 = 32;
+        public const uint DAC_THRESH_3 = 33;
+        public const uint DAC_THRESH_4 = 34;
+        public const uint DAC_THRESH_5 = 35;
+        public const uint DAC_THRESH_6 = 36;
+        public const uint DAC_THRESH_7 = 37;
+        public const uint DAC_THRESH_8 = 38;
+        public const uint HPF = 39;
+        public const uint SPI_RUNNING = 40;
 
-        internal const uint COMMAND_MEM_BASE = 0x4000;
+        public const uint COMMAND_MEM_BASE = 0x4000;
 
-        internal const ulong MAGIC_NUMBER = 0xc691199927021942;
-
-        internal const int REGISTER_59_MISO_A = 53;
-        internal const int REGISTER_59_MISO_B = 58;
-
+        // constants
+        public const ulong MAGIC_NUMBER = 0xc691199927021942;
+        public const int REGISTER_59_MISO_A = 53;
+        public const int REGISTER_59_MISO_B = 58;
         public const int AdcChannels = 8;
+
+        // frame layout
+        public const int AuxResultsPerStream = 3; // MISO results 1-3: AuxCmd1-3 from the previous sample period
+        public const int AmplifierChannelsPerStream = 32; // MISO results 4-35
+        public const int ResultsPerStream = AuxResultsPerStream + AmplifierChannelsPerStream;
+        public const int WordsPerStream = ResultsPerStream + 1; // each enabled stream adds one filler word
+        public const int AuxInputsPerChip = 3; // AuxIn1-3, sampled through AuxCmd2
+        public const int AuxCommandCycle = 4; // AuxCmd2 sequence: AuxIn1-3, then one phase that is not used
 
         internal class NameConverter : DeviceNameConverter
         {
             public NameConverter()
-                : base(typeof(RhythmDevice)) { }
+                : base(typeof(RhythmDevice))
+            {
+            }
         }
     }
 
@@ -630,25 +644,4 @@ namespace OpenEphys.AcquisitionBoard
 
         public int BufferSize { get; }
     }
-
-    /// <summary>
-    /// Identifies the RHD2000 chip and the value of the chip ID register.
-    /// </summary>
-    public enum Rhd2000ChipId
-    {
-        /// <summary>
-        /// Represents a RHD2132 chip, which has 32 single-channel amplifier channels.
-        /// </summary>
-        Rhd2132 = 1,
-        /// <summary>
-        /// Represents a RHD2216 chip, which has 16 dual-channel amplifier channels.
-        /// </summary>
-        Rhd2216 = 2,
-        /// <summary>
-        /// Represents a RHD2164 chip, which has 64 single-channel amplifier channels.
-        /// </summary>
-        Rhd2164 = 4
-    }
-
-
 }

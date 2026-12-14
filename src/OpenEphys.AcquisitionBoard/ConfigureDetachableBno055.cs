@@ -24,6 +24,8 @@ namespace OpenEphys.AcquisitionBoard
     [Description("Configures a Bno055 9-axis IMU connected to an acquisition board headstage port.")]
     public class ConfigureDetachableBno055 : SingleDeviceFactory<ContextTask>
     {
+        static readonly TimeSpan DetectTimeout = TimeSpan.FromMilliseconds(500);
+
         /// <summary>
         /// Initializes a new instance of the <see cref="ConfigureDetachableBno055"/> class.
         /// </summary>
@@ -31,8 +33,6 @@ namespace OpenEphys.AcquisitionBoard
             : base(typeof(DetachableBno055))
         {
         }
-
-        readonly TimeSpan detectTimeout = TimeSpan.FromMilliseconds(500);
 
         /// <summary>
         /// Gets or sets the device enable state.
@@ -67,7 +67,7 @@ namespace OpenEphys.AcquisitionBoard
         /// system compared to the default orientation presented on page 24 of the Bno055 datasheet.
         /// </remarks>
         [Category(ConfigurationCategory)]
-        [Description("Specifies axis sign that will be applied during configuration.")]
+        [Description("Specifies the axis sign that will be applied during configuration.")]
         public Bno055AxisSign AxisSign { get; set; } = Bno055AxisSign.Default;
 
         /// <summary>
@@ -118,13 +118,13 @@ namespace OpenEphys.AcquisitionBoard
         // NB: waits for the controller to finish scanning the port for the Bno055 chip
         bool IsChipPresent(DeviceContext device)
         {
-            uint val;
+            uint status;
             var timeout = Stopwatch.StartNew();
             do
             {
-                val = device.ReadRegister(DetachableBno055.STATUS);
-            } while (val == (uint)DetachableBno055.StatusValues.SCANNING && timeout.Elapsed < detectTimeout);
-            return val == (uint)DetachableBno055.StatusValues.PRESENT;
+                status = device.ReadRegister(DetachableBno055.STATUS);
+            } while (status == (uint)DetachableBno055.StatusValues.SCANNING && timeout.Elapsed < DetectTimeout);
+            return status == (uint)DetachableBno055.StatusValues.PRESENT;
         }
     }
 
@@ -136,8 +136,8 @@ namespace OpenEphys.AcquisitionBoard
 
         // managed registers
         public const uint ENABLE = 0x0; // Enable or disable the data output stream
-        public const uint AXIS_MAP = 0x1; //Axis map for the BNO device. Bits 7-0: AXIS_MAP, BITS 15-7 AXIS_SIGN
-        public const uint STATUS = 0x2; //Read only. Bno055 chip scan result: "00" for no chip present, "01" for chip detected, "10" for scan in progress
+        public const uint AXIS_MAP = 0x1; // Axis map for the BNO device. Bits 7-0: AXIS_MAP, Bits 15-8: AXIS_SIGN
+        public const uint STATUS = 0x2; // Read only. Bno055 chip scan result: "00" for no chip present, "01" for chip detected, "10" for scan in progress
 
         internal enum StatusValues : uint
         {

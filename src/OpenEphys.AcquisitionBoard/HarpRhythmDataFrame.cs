@@ -18,7 +18,7 @@ namespace OpenEphys.AcquisitionBoard
         public unsafe HarpRhythmDataFrame(oni.Frame frame)
             : base(frame.Clock)
         {
-            var payload = (RhythmHarpPayload*)frame.Data.ToPointer();
+            var payload = (HarpRhythmPayload*)frame.Data.ToPointer();
             HubClock = payload->HubClock;
             RhythmSampleCount = payload->RhythmSampleCount;
             HarpSecondCounter = payload->HarpSecondCounter;
@@ -40,7 +40,7 @@ namespace OpenEphys.AcquisitionBoard
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
-    unsafe struct RhythmHarpPayload
+    struct HarpRhythmPayload
     {
         public ulong HubClock;
         public uint RhythmSampleCount;

@@ -14,8 +14,4 @@
     <PackageReference Include="Rhythm.Net" Version="1.5.0" />
   </ItemGroup>
 
-  <ItemGroup>
-    <InternalsVisibleTo Include="OpenEphys.Onix1" />
-  </ItemGroup>
-
 </Project>

@@ -19,7 +19,7 @@ namespace OpenEphys.AcquisitionBoard
     /// that the context serves is uniquely identified within a host computer by the <see cref="Index"/>,
     /// which is translated by the driver into a physical USB interface within the host computer.
     /// </remarks>
-    [Description("Creates a ContextTask to orchestrate a single Acquisition Board using the specified host interconnect.")]
+    [Description("Creates a ContextTask to orchestrate a single acquisition board using the specified host interconnect.")]
     [Combinator(MethodName = nameof(Generate))]
     [WorkflowElementCategory(ElementCategory.Source)]
     public class CreateContext
@@ -33,7 +33,7 @@ namespace OpenEphys.AcquisitionBoard
         /// Driver Translator. A value of -1 will attempt to open the default index and is useful if there is
         /// only a single Acquisition Board connected to the host computer.
         /// </remarks>
-        [Description("The index of the host interconnect between the Acquisition Board and host computer.")]
+        [Description("The index of the host interconnect between the acquisition board and host computer.")]
         [Category(DeviceFactoryStrings.ConfigurationCategory)]
         public int Index { get; set; } = AcquisitionBoardContextTask.DefaultIndex;
 
