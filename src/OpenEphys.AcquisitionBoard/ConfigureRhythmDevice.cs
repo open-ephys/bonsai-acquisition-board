@@ -305,24 +305,22 @@ namespace OpenEphys.AcquisitionBoard
             var portDelays = new uint[4] { PortACableDelay, PortBCableDelay, PortCCableDelay, PortDCableDelay };
             var externalFastSettleEnabled = ExternalFastSettleEnabled;
             return source
-                .ConfigureAndLatchDevice(context =>
+                .ConfigureAndLatchDevice((context, observer) =>
                 {
                     var device = context.GetDeviceContext(deviceAddress, DeviceType);
                     board = new RhythmBoard(device);
                     board.Initialize();
-                    var ledSubscription = boardLed.Subscribe(value => board.SetBoardLeds(value));
-                    var dividerSubscription = clockDivider.Subscribe(value => board.SetClockDivider(value));
                     UploadCommonCommands(board);
                     ChangeSampleRate(board);
-                    var deviceInfo = new RhythmDeviceInfo(device, DeviceType, chipIds, samplesPerBuffer);
                     SetCableDelays(board, portDelays);
                     board.SetContinuousRunMode(true);
                     EnableConnectedAmplifiers(board, chipIds);
+
+                    var deviceInfo = new RhythmDeviceInfo(device, DeviceType, chipIds, samplesPerBuffer);
                     return new CompositeDisposable(
-                        ledSubscription,
-                        dividerSubscription,
-                        DeviceManager.RegisterDevice(deviceName, deviceInfo)
-                        );
+                        DeviceManager.RegisterDevice(deviceName, deviceInfo),
+                        boardLed.SubscribeSafe(observer, value => board.SetBoardLeds(value)),
+                        clockDivider.SubscribeSafe(observer, value => board.SetClockDivider(value)));
                 }).ConfigurePreAcquisition(deviceAddress, DeviceType, PreAcquisitionTimeout,
                 frames => ReadChipIds(frames, chipIds),
                 context =>
