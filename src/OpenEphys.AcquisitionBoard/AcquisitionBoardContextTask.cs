@@ -29,12 +29,20 @@ namespace OpenEphys.AcquisitionBoard
         internal AcquisitionBoardContextTask(int index, Onix1.ValidationLevel validationLevel = Onix1.ValidationLevel.Normal)
             : base(Driver, index, validationLevel)
         {
-            var (major, _, _) = GetSemverComponents(GetHub(0).FirmwareVersion);
-            if (major != 2)
+            try
             {
-                throw new NotSupportedException("This library requires version 2.x.x of the Acquisition Board Gateware. "
-                    + "Please perform a gateware update to use this library. Instructions can be found at "
-                    + "https://open-ephys.github.io/acq-board-docs/User-Manual/Gateware-Update.html");
+                var (major, _, _) = GetSemverComponents(GetHub(0).FirmwareVersion);
+                if (major != 2)
+                {
+                    throw new NotSupportedException("This library requires version 2.x.x of the Acquisition Board Gateware. "
+                        + "Please perform a gateware update to use this library. Instructions can be found at "
+                        + "https://open-ephys.github.io/acq-board-docs/User-Manual/Gateware-Update.html");
+                }
+            }
+            catch
+            {
+                Dispose();
+                throw;
             }
         }
 
@@ -42,6 +50,5 @@ namespace OpenEphys.AcquisitionBoard
         {
             return (major: (byte)((version >> 16) & 0xFF), minor: (byte)((version >> 8) & 0xFF), patch: (byte)(version & 0xFF));
         }
-
     }
 }
