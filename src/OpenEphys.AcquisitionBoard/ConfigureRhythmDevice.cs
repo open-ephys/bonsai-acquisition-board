@@ -36,11 +36,14 @@ namespace OpenEphys.AcquisitionBoard
         /// <summary>
         /// Initializes a new instance of the <see cref="ConfigureRhythmDevice"/> class.
         /// </summary>
-        public ConfigureRhythmDevice() :
+        internal ConfigureRhythmDevice() :
             base(typeof(RhythmDevice))
         {
         }
         const uint initLen = 64;
+
+        // NB: initLen frames take 64 ms at the slowest sample rate (1 kHz); the rest is margin for the start itself
+        static readonly TimeSpan PreAcquisitionTimeout = TimeSpan.FromSeconds(1);
 
         const int ReadSize = 24 * 1024;
 
@@ -311,7 +314,7 @@ namespace OpenEphys.AcquisitionBoard
                 {
 
                     return Disposable.Empty;
-                }).ConfigurePreAcquisition(deviceAddress, true,
+                }).ConfigurePreAcquisition(deviceAddress, DeviceType, PreAcquisitionTimeout,
                 frames => ReadChipIds(frames, chipIds),
                 context =>
                 {
@@ -351,7 +354,8 @@ namespace OpenEphys.AcquisitionBoard
                     }
                     frameIndex++;
                 },
-                // NB: an exception here terminates this sequence with an error, which is forwarded by ConfigurePreAcquisition
+                // NB: an exception here terminates this sequence with an error, which fails acquisition start and is
+                // reported to this operator's observer by the pre-acquisition stage
                 () => VerifyChipIds(data, chipIds));
         }
 

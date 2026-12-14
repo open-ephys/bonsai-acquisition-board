@@ -26,17 +26,16 @@ namespace OpenEphys.AcquisitionBoard
         const uint ANALOGOUT_ADDR = 0x0103;
         const uint HARP_ADDR = 0x0104;
 
+        ConfigureRhythmDevice rhythm = new();
+        ConfigureTTLOut ttlOutput = new();
+        ConfigureAnalogOutput analogOutput = new();
+        ConfigureHarpRhythm harpRhythm = new() { Enable = true };
+        ConfigureHeartbeat heartbeat = new();
+        ConfigureMemoryMonitor memoryMonitor = new() { Enable = true };
+
         internal AcquisitionBoardFactory()
         {
-            PortControl.DeviceAddress = CONTROL_ADDR;
-            Heartbeat.DeviceAddress = HEARTBEAT_ADDRESS;
-            Rhythm.DeviceAddress = RHYTHM_ADDR;
-            MemoryMonitor.DeviceAddress = MEM_USAGE_ADDR;
-            MemoryMonitor.Enable = true;
-            TTLOutput.DeviceAddress = TTLOUT_ADDR;
-            AnalogOutput.DeviceAddress = ANALOGOUT_ADDR;
-            HarpRhythm.DeviceAddress = HARP_ADDR;
-            HarpRhythm.Enable = true;
+            UpdateDeviceAddresses();
         }
 
         // NB: implemented by each model with a field initializer, so that it already exists when the
@@ -53,7 +52,11 @@ namespace OpenEphys.AcquisitionBoard
         [TypeConverter(typeof(SingleDeviceFactoryConverter))]
         [Description("Specifies the configuration for the Rhythm device in the acquisition board.")]
         [Category(DevicesCategory)]
-        public ConfigureRhythmDevice Rhythm { get; set; } = new();
+        public ConfigureRhythmDevice Rhythm
+        {
+            get => rhythm;
+            set => SetDevice(ref rhythm, value);
+        }
 
         /// <summary>
         /// Gets or sets the TTL output device configuration.
@@ -61,7 +64,11 @@ namespace OpenEphys.AcquisitionBoard
         [TypeConverter(typeof(SingleDeviceFactoryConverter))]
         [Description("Specifies the configuration for the TTL output device in the acquisition board.")]
         [Category(DevicesCategory)]
-        public ConfigureTTLOut TTLOutput { get; set; } = new();
+        public ConfigureTTLOut TTLOutput
+        {
+            get => ttlOutput;
+            set => SetDevice(ref ttlOutput, value);
+        }
 
         /// <summary>
         /// Gets or sets the analog output device configuration.
@@ -69,7 +76,11 @@ namespace OpenEphys.AcquisitionBoard
         [TypeConverter(typeof(SingleDeviceFactoryConverter))]
         [Description("Specifies the configuration for the analog output device in the acquisition board.")]
         [Category(DevicesCategory)]
-        public ConfigureAnalogOutput AnalogOutput { get; set; } = new();
+        public ConfigureAnalogOutput AnalogOutput
+        {
+            get => analogOutput;
+            set => SetDevice(ref analogOutput, value);
+        }
 
         /// <summary>
         /// Gets or sets the Harp synchronization device configuration.
@@ -77,7 +88,11 @@ namespace OpenEphys.AcquisitionBoard
         [TypeConverter(typeof(SingleDeviceFactoryConverter))]
         [Description("Specifies the configuration for the Harp synchronization device in the acquisition board.")]
         [Category(DevicesCategory)]
-        public ConfigureHarpRhythm HarpRhythm { get; set; } = new();
+        public ConfigureHarpRhythm HarpRhythm
+        {
+            get => harpRhythm;
+            set => SetDevice(ref harpRhythm, value);
+        }
 
         /// <summary>
         /// Gets or sets the heartbeat device configuration.
@@ -85,7 +100,11 @@ namespace OpenEphys.AcquisitionBoard
         [TypeConverter(typeof(SingleDeviceFactoryConverter))]
         [Description("Specifies the configuration for the heartbeat device in the acquisition board.")]
         [Category(DevicesCategory)]
-        public ConfigureHeartbeat Heartbeat { get; set; } = new();
+        public ConfigureHeartbeat Heartbeat
+        {
+            get => heartbeat;
+            set => SetDevice(ref heartbeat, value);
+        }
 
         /// <summary>
         /// Gets or sets the hardware memory monitor configuration.
@@ -93,7 +112,22 @@ namespace OpenEphys.AcquisitionBoard
         [TypeConverter(typeof(SingleDeviceFactoryConverter))]
         [Description("Specifies the configuration for the memory monitor device in the acquisition board.")]
         [Category(DevicesCategory)]
-        public ConfigureMemoryMonitor MemoryMonitor { get; set; } = new();
+        public ConfigureMemoryMonitor MemoryMonitor
+        {
+            get => memoryMonitor;
+            set => SetDevice(ref memoryMonitor, value);
+        }
+
+        internal override void UpdateDeviceAddresses()
+        {
+            PortControl.DeviceAddress = CONTROL_ADDR;
+            Heartbeat.DeviceAddress = HEARTBEAT_ADDRESS;
+            MemoryMonitor.DeviceAddress = MEM_USAGE_ADDR;
+            Rhythm.DeviceAddress = RHYTHM_ADDR;
+            TTLOutput.DeviceAddress = TTLOUT_ADDR;
+            AnalogOutput.DeviceAddress = ANALOGOUT_ADDR;
+            HarpRhythm.DeviceAddress = HARP_ADDR;
+        }
 
         /// <summary>
         /// Gets the gateware version of the connected acquisition board.

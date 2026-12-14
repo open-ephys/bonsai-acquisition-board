@@ -9,9 +9,8 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <UseArtifactsOutput>true</UseArtifactsOutput>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <LangVersion>latest</LangVersion>
+    <LangVersion>10.0</LangVersion>
     <Features>strict</Features>
-    <Nullable>enable</Nullable>
   </PropertyGroup>
 
   <!-- Universal NuGet package and Source Link properties -->

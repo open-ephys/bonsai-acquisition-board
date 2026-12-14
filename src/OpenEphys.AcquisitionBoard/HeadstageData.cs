@@ -32,7 +32,7 @@ namespace OpenEphys.AcquisitionBoard
         /// </summary>
         /// <remarks>
         /// Each headstage port (A to D) can hold up to two amplifier chips (e.g. <see
-        /// cref="HeadstagePort.PortA1"/> and <see cref="HeadstagePort.PortA2"/>) when in dual MISO mode, or a
+        /// cref="HeadstagePort.A1"/> and <see cref="HeadstagePort.A2"/>) when in dual MISO mode, or a
         /// single one when in MISO + I2C mode. Multiple ports can be combined, in which case the channels of
         /// all selected chips are concatenated in port order. If <see cref="HeadstagePort.AllConnected"/> is
         /// selected, data is acquired from every chip detected during configuration. Selecting a port with

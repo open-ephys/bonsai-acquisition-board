@@ -34,17 +34,16 @@ namespace OpenEphys.AcquisitionBoard
         const uint BNO_BASE_ADDR = 2u;
 
         readonly ConfigurePortController portControl = new(PortController.GEN3_HUB_ID);
+        ConfigureDetachableBno055 bno055A = new();
+        ConfigureDetachableBno055 bno055B = new();
+        ConfigureDetachableBno055 bno055C = new();
+        ConfigureDetachableBno055 bno055D = new();
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ConfigureAcquisitionBoardGen3"/> class.
         /// </summary>
         public ConfigureAcquisitionBoardGen3()
         {
-            var bno055Devices = Bno055Devices;
-            for (int i = 0; i < bno055Devices.Length; i++)
-            {
-                bno055Devices[i].DeviceAddress = (uint)(BNO_BASE_ADDR + i * 2);
-            }
         }
 
         internal override ConfigurePortController PortControl => portControl;
@@ -59,7 +58,11 @@ namespace OpenEphys.AcquisitionBoard
         [TypeConverter(typeof(SingleDeviceFactoryConverter))]
         [Description("Specifies the configuration for the Bno055 device in port A. Only applied when port A is in MISO + I2C mode.")]
         [Category(DevicesCategory)]
-        public ConfigureDetachableBno055 Bno055A { get; set; } = new();
+        public ConfigureDetachableBno055 Bno055A
+        {
+            get => bno055A;
+            set => SetDevice(ref bno055A, value);
+        }
 
         /// <summary>
         /// Gets or sets the Bno055 device configuration for port B.
@@ -71,7 +74,11 @@ namespace OpenEphys.AcquisitionBoard
         [TypeConverter(typeof(SingleDeviceFactoryConverter))]
         [Description("Specifies the configuration for the Bno055 device in port B. Only applied when port B is in MISO + I2C mode.")]
         [Category(DevicesCategory)]
-        public ConfigureDetachableBno055 Bno055B { get; set; } = new();
+        public ConfigureDetachableBno055 Bno055B
+        {
+            get => bno055B;
+            set => SetDevice(ref bno055B, value);
+        }
 
         /// <summary>
         /// Gets or sets the Bno055 device configuration for port C.
@@ -83,7 +90,11 @@ namespace OpenEphys.AcquisitionBoard
         [TypeConverter(typeof(SingleDeviceFactoryConverter))]
         [Description("Specifies the configuration for the Bno055 device in port C. Only applied when port C is in MISO + I2C mode.")]
         [Category(DevicesCategory)]
-        public ConfigureDetachableBno055 Bno055C { get; set; } = new();
+        public ConfigureDetachableBno055 Bno055C
+        {
+            get => bno055C;
+            set => SetDevice(ref bno055C, value);
+        }
 
         /// <summary>
         /// Gets or sets the Bno055 device configuration for port D.
@@ -95,7 +106,11 @@ namespace OpenEphys.AcquisitionBoard
         [TypeConverter(typeof(SingleDeviceFactoryConverter))]
         [Description("Specifies the configuration for the Bno055 device in port D. Only applied when port D is in MISO + I2C mode.")]
         [Category(DevicesCategory)]
-        public ConfigureDetachableBno055 Bno055D { get; set; } = new();
+        public ConfigureDetachableBno055 Bno055D
+        {
+            get => bno055D;
+            set => SetDevice(ref bno055D, value);
+        }
 
         /// <summary>
         /// Gets or sets a value specifying whether port A is in MISO + I2C mode.
@@ -172,6 +187,17 @@ namespace OpenEphys.AcquisitionBoard
             for (int i = 0; i < bno055Devices.Length; i++)
             {
                 bno055Devices[i].DeviceName = GetFullDeviceName("Bno055_" + (char)('A' + i));
+            }
+        }
+
+        internal override void UpdateDeviceAddresses()
+        {
+            base.UpdateDeviceAddresses();
+
+            var bno055Devices = Bno055Devices;
+            for (int i = 0; i < bno055Devices.Length; i++)
+            {
+                bno055Devices[i].DeviceAddress = (uint)(BNO_BASE_ADDR + i * 2);
             }
         }
 

@@ -19,7 +19,7 @@ namespace OpenEphys.AcquisitionBoard
         /// <summary>
         /// Initializes a new instance of the <see cref="ConfigureHarpRhythm"/> class.
         /// </summary>
-        public ConfigureHarpRhythm()
+        internal ConfigureHarpRhythm()
             : base(typeof(HarpRhythm))
         {
         }

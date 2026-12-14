@@ -17,7 +17,7 @@ namespace OpenEphys.AcquisitionBoard
         /// <summary>
         /// Initializes a new instance of the <see cref="ConfigureAnalogOutput"/> class.
         /// </summary>
-        public ConfigureAnalogOutput()
+        internal ConfigureAnalogOutput()
             : base(typeof(AnalogOut))
         {
         }

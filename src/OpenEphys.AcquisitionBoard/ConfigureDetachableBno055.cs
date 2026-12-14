@@ -27,7 +27,7 @@ namespace OpenEphys.AcquisitionBoard
         /// <summary>
         /// Initializes a new instance of the <see cref="ConfigureDetachableBno055"/> class.
         /// </summary>
-        public ConfigureDetachableBno055()
+        internal ConfigureDetachableBno055()
             : base(typeof(DetachableBno055))
         {
         }
@@ -104,9 +104,9 @@ namespace OpenEphys.AcquisitionBoard
                 var device = context.GetDeviceContext(deviceAddress, DeviceType);
                 if (enable && !IsChipPresent(device))
                 {
-                    ContextHelper.Validate(ValidationLevel.Permissive, new InvalidOperationException(
+                    ContextHelper.Validate(ValidationLevel.Permissive,
                         $"No Bno055 chip was detected for device '{deviceName}' at address {deviceAddress}. Confirm " +
-                        $"that a headstage containing a Bno055 is connected to the corresponding port, or disable this device."));
+                        $"that a headstage containing a Bno055 is connected to the corresponding port, or disable this device.");
                 }
 
                 device.WriteRegister(DetachableBno055.ENABLE, enable ? 1u : 0);

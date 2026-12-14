@@ -17,7 +17,7 @@ namespace OpenEphys.AcquisitionBoard
         /// <summary>
         /// Initializes a new instance of the <see cref="ConfigureTTLOut"/> class.
         /// </summary>
-        public ConfigureTTLOut()
+        internal ConfigureTTLOut()
             : base(typeof(TTLOut))
         {
         }
