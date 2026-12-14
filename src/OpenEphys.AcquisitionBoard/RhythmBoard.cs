@@ -519,11 +519,8 @@ namespace OpenEphys.AcquisitionBoard
 
             if (delay < 0 || delay > 15)
             {
-                Console.Error.WriteLine("Warning in Rhd2000EvalBoard.SetCableDelay: delay out of range.");
+                throw new ArgumentOutOfRangeException(nameof(delay), delay, $"{nameof(delay)} must be between 0 and 15.");
             }
-
-            if (delay < 0) delay = 0;
-            if (delay > 15) delay = 15;
 
             switch (port)
             {

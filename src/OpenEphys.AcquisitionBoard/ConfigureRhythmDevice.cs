@@ -200,6 +200,7 @@ namespace OpenEphys.AcquisitionBoard
         /// </remarks>
         [Category(PortsCategory)]
         [Description("The SPI cable delay for port A.")]
+        [Range(0, 15)]
         public uint PortACableDelay { get; set; } = 0;
 
         /// <summary>
@@ -228,6 +229,7 @@ namespace OpenEphys.AcquisitionBoard
         /// </remarks>
         [Category(PortsCategory)]
         [Description("The SPI cable delay for port B.")]
+        [Range(0, 15)]
         public uint PortBCableDelay { get; set; } = 0;
 
         /// <summary>
@@ -256,6 +258,7 @@ namespace OpenEphys.AcquisitionBoard
         /// </remarks>
         [Category(PortsCategory)]
         [Description("The SPI cable delay for port C.")]
+        [Range(0, 15)]
         public uint PortCCableDelay { get; set; } = 0;
 
         /// <summary>
@@ -284,6 +287,7 @@ namespace OpenEphys.AcquisitionBoard
         /// </remarks>
         [Category(PortsCategory)]
         [Description("The SPI cable delay for port D.")]
+        [Range(0, 15)]
         public uint PortDCableDelay { get; set; } = 0;
 
         /// <summary>
