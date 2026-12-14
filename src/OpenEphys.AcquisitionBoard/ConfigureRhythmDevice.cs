@@ -106,12 +106,23 @@ namespace OpenEphys.AcquisitionBoard
         /// Gets or sets a value indicating whether external fast settle is enabled.
         /// </summary>
         /// <remarks>
-        /// If set to true, TTL input 0 triggers a fast settle (blanking) of all connected amplifiers. If set
-        /// to false, the TTL inputs do not trigger fast settle.
+        /// If set to true, the TTL input selected by <see cref="ExternalFastSettleInput"/> triggers a fast settle
+        /// (blanking) of all connected amplifiers. If set to false, the TTL inputs do not trigger fast settle.
         /// </remarks>
         [Category(ConfigurationCategory)]
         [Description("Specifies whether external fast settle is enabled.")]
         public bool ExternalFastSettleEnabled { get; set; } = false;
+
+        /// <summary>
+        /// Gets or sets the TTL input that triggers external fast settle.
+        /// </summary>
+        /// <remarks>
+        /// This input is only used when <see cref="ExternalFastSettleEnabled"/> is set to true.
+        /// </remarks>
+        [Category(ConfigurationCategory)]
+        [Description("The TTL input (0-15) that triggers external fast settle.")]
+        [Range(0, 15)]
+        public uint ExternalFastSettleInput { get; set; } = 0;
 
         /// <summary>
         /// Gets or sets the lower cutoff frequency of the amplifier on-chip analog filter in Hz.
@@ -308,6 +319,7 @@ namespace OpenEphys.AcquisitionBoard
             var chipIds = new Rhd2000ChipId?[8] { PortA1Chip, PortA2Chip, PortB1Chip, PortB2Chip, PortC1Chip, PortC2Chip, PortD1Chip, PortD2Chip };
             var portDelays = new uint[4] { PortACableDelay, PortBCableDelay, PortCCableDelay, PortDCableDelay };
             var externalFastSettleEnabled = ExternalFastSettleEnabled;
+            var externalFastSettleInput = ExternalFastSettleInput;
             return source
                 .ConfigureAndLatchDevice((context, observer) =>
                 {
@@ -317,6 +329,7 @@ namespace OpenEphys.AcquisitionBoard
                     UploadCommonCommands(board);
                     ChangeSampleRate(board);
                     SetCableDelays(board, portDelays);
+                    board.SetExternalFastSettleChannel((int)externalFastSettleInput);
                     board.SetContinuousRunMode(true);
                     EnableConnectedAmplifiers(board, chipIds);
 
