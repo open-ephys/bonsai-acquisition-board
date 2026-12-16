@@ -91,7 +91,7 @@ namespace OpenEphys.AcquisitionBoard
                 {
                     throw new ArgumentOutOfRangeException(nameof(ClockDivider), value, $"{nameof(ClockDivider)} must be between 1 and 65535.");
                 }
-                clockDivider.OnNext(value - 1);
+                clockDivider.OnNext(GetClockDivideFactor(value));
             }
         }
 
@@ -302,6 +302,11 @@ namespace OpenEphys.AcquisitionBoard
         public uint PortDCableDelay { get; set; } = 0;
 
         /// <summary>
+        /// Gets the value of the clock divider register for a <see cref="ClockDivider"/> value.
+        /// </summary>
+        internal static uint GetClockDivideFactor(uint clockDivider) => clockDivider - 1;
+
+        /// <summary>
         /// Configures the Rhythm device.
         /// </summary>
         /// <remarks>
@@ -339,7 +344,7 @@ namespace OpenEphys.AcquisitionBoard
                         boardLed.SubscribeSafe(observer, value => board.SetBoardLeds(value)),
                         clockDivider.SubscribeSafe(observer, value => board.SetClockDivider(value)));
                 }).ConfigurePreAcquisition(deviceAddress, DeviceType, PreAcquisitionTimeout,
-                frames => ReadChipIds(frames, chipIds),
+                frames => ReadChipIds(frames.Select(frame => (frame.Clock, frame.Data)), chipIds),
                 context =>
                 {
                     board.SelectAuxCommandBank(BoardPort.PortA, AuxCmdSlot.AuxCmd3, 0);
@@ -355,7 +360,8 @@ namespace OpenEphys.AcquisitionBoard
                 });
         }
 
-        static unsafe IObservable<oni.Frame> ReadChipIds(IObservable<oni.Frame> frames, Rhd2000ChipId?[] chipIds)
+        // NB: Each frame's data pointer is only valid during the OnNext that delivers it
+        internal static unsafe IObservable<(ulong Clock, IntPtr Data)> ReadChipIds(IObservable<(ulong Clock, IntPtr Data)> frames, Rhd2000ChipId?[] chipIds)
         {
             // NB: only the enabled streams are present in each frame (an RHD2164 uses two)
             var numStreams = chipIds
@@ -367,7 +373,7 @@ namespace OpenEphys.AcquisitionBoard
                 .Take((int)InitFrameCount)
                 .Do(frame =>
                 {
-                    var frameData = frame.GetData<ushort>();
+                    var frameData = (ushort*)frame.Data.ToPointer();
                     for (int result = 0; result < RhythmDevice.ResultsPerStream; result++)
                     {
                         for (int stream = 0; stream < numStreams; stream++)
@@ -465,29 +471,40 @@ namespace OpenEphys.AcquisitionBoard
 
         static void EnableConnectedAmplifiers(RhythmBoard board, Rhd2000ChipId?[] chipIds)
         {
-            int activeStream = 0;
+            var dataSources = GetStreamDataSources(chipIds);
+            for (int stream = 0; stream < dataSources.Count; stream++)
+            {
+                board.EnableDataStream(stream, true);
+                board.SetDataSource(stream, dataSources[stream]);
+            }
+
+            // Disable data streams where no chips are present.
+            for (int stream = dataSources.Count; stream < RhythmBoard.MAX_DATA_STREAMS; stream++)
+            {
+                board.EnableDataStream(stream, false);
+            }
+        }
+
+        /// <summary>
+        /// Gets the data source of each enabled data stream, in stream order, for the configured chips.
+        /// </summary>
+        internal static List<BoardDataSource> GetStreamDataSources(Rhd2000ChipId?[] chipIds)
+        {
+            var dataSources = new List<BoardDataSource>();
             for (int chipIdx = 0; chipIdx < chipIds.Length; ++chipIdx)
             {
                 var chipId = chipIds[chipIdx];
                 if (chipId.HasValue)
                 {
-                    board.EnableDataStream(activeStream, true);
-                    board.SetDataSource(activeStream, (BoardDataSource)chipIdx);
+                    dataSources.Add((BoardDataSource)chipIdx);
                     if (chipId.Value == Rhd2000ChipId.Rhd2164)
                     {
-                        board.EnableDataStream(activeStream + 1, true);
-                        board.SetDataSource(activeStream + 1, (BoardDataSource)(chipIdx + BoardDataSource.PortA1Ddr));
-                        activeStream += 2;
+                        dataSources.Add((BoardDataSource)(chipIdx + BoardDataSource.PortA1Ddr));
                     }
-                    else activeStream++;
                 }
             }
 
-            // Disable data streams where no chips are present.
-            for (; activeStream < RhythmBoard.MAX_DATA_STREAMS; activeStream++)
-            {
-                board.EnableDataStream(activeStream, false);
-            }
+            return dataSources;
         }
 
         static void SetCableDelays(RhythmBoard board, uint[] portDelays)
@@ -498,7 +515,7 @@ namespace OpenEphys.AcquisitionBoard
             board.SetCableDelay(BoardPort.PortD, (int)portDelays[3]);
         }
 
-        static Rhd2000ChipId? ReadDeviceId(ushort[,,] data, int stream)
+        internal static Rhd2000ChipId? ReadDeviceId(ushort[,,] data, int stream)
         {
             // First, check ROM registers 32-36 to verify that they hold 'INTAN', and
             // the initial chip name ROM registers 24-26 that hold 'RHD'.
@@ -531,7 +548,7 @@ namespace OpenEphys.AcquisitionBoard
             };
         }
 
-        static void CheckRhd2164Miso(ushort[,,] data, int stream)
+        internal static void CheckRhd2164Miso(ushort[,,] data, int stream)
         {
             // NB: an RHD2164 uses two consecutive data streams; the second one holds its MISO B data
             var register59ValueA = data[stream, 2, 23];
@@ -542,7 +559,7 @@ namespace OpenEphys.AcquisitionBoard
             }
         }
 
-        static void VerifyChipIds(ushort[,,] data, Rhd2000ChipId?[] expected)
+        internal static void VerifyChipIds(ushort[,,] data, Rhd2000ChipId?[] expected)
         {
             // NB: only connected chips have an enabled stream, in the same order as expected.
             // An RHD2164 uses two consecutive streams.

@@ -89,17 +89,7 @@ namespace OpenEphys.AcquisitionBoard
                         inputBuffer = transposeBuffer;
                     }
 
-                    if (dataType == AnalogIODataType.Volts)
-                    {
-                        CV.ConvertScale(inputBuffer, outputBuffer, 1 / AnalogOut.VoltsPerDivision, AnalogOut.DacMidScale);
-                    }
-                    else
-                    {
-                        // twos-complement to offset binary
-                        const short Mask = -32768;
-                        CV.XorS(inputBuffer, new Scalar(Mask, 0, 0), outputBuffer);
-                    }
-
+                    ToDacSamples(inputBuffer, outputBuffer, dataType);
                     var dataSize = outputBuffer.Step * outputBuffer.Rows;
                     device.Write(outputBuffer.Data, dataSize);
                 });
@@ -129,14 +119,7 @@ namespace OpenEphys.AcquisitionBoard
                 return source.Do(data =>
                 {
                     AssertChannelCount(data.Length);
-                    var samples = new ushort[data.Length];
-                    for (int i = 0; i < samples.Length; i++)
-                    {
-                        const short Mask = -32768;
-                        samples[i] = unchecked((ushort)(data[i] ^ Mask)); // twos-complement to offset binary
-                    }
-
-                    device.Write(samples);
+                    device.Write(ToDacSamples(data));
                 });
             });
         }
@@ -160,22 +143,54 @@ namespace OpenEphys.AcquisitionBoard
             return DeviceManager.GetDevice(DeviceName).SelectMany(deviceInfo =>
             {
                 var device = deviceInfo.GetDeviceContext(typeof(AnalogOut));
-                var divisionsPerVolt = 1 / AnalogOut.VoltsPerDivision;
                 return source.Do(data =>
                 {
                     AssertChannelCount(data.Length);
-                    var samples = new ushort[data.Length];
-                    for (int i = 0; i < samples.Length; i++)
-                    {
-                        samples[i] = (ushort)(data[i] * divisionsPerVolt + AnalogOut.DacMidScale);
-                    }
-
-                    device.Write(samples);
+                    device.Write(ToDacSamples(data));
                 });
             });
         }
 
-        static void AssertChannelCount(int channels)
+        // NB: The input and output buffers are owned by the caller; the output is always U16
+        internal static void ToDacSamples(Mat input, Mat output, AnalogIODataType dataType)
+        {
+            if (dataType == AnalogIODataType.Volts)
+            {
+                CV.ConvertScale(input, output, 1 / AnalogOut.VoltsPerDivision, AnalogOut.DacMidScale);
+            }
+            else
+            {
+                // twos-complement to offset binary
+                const short Mask = -32768;
+                CV.XorS(input, new Scalar(Mask, 0, 0), output);
+            }
+        }
+
+        internal static ushort[] ToDacSamples(short[] data)
+        {
+            var samples = new ushort[data.Length];
+            for (int i = 0; i < samples.Length; i++)
+            {
+                const short Mask = -32768;
+                samples[i] = unchecked((ushort)(data[i] ^ Mask)); // twos-complement to offset binary
+            }
+
+            return samples;
+        }
+
+        internal static ushort[] ToDacSamples(float[] data)
+        {
+            var divisionsPerVolt = 1 / AnalogOut.VoltsPerDivision;
+            var samples = new ushort[data.Length];
+            for (int i = 0; i < samples.Length; i++)
+            {
+                samples[i] = (ushort)(data[i] * divisionsPerVolt + AnalogOut.DacMidScale);
+            }
+
+            return samples;
+        }
+
+        internal static void AssertChannelCount(int channels)
         {
             if (channels != AnalogOut.ChannelCount)
             {

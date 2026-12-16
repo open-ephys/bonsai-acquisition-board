@@ -54,137 +54,147 @@ namespace OpenEphys.AcquisitionBoard
                 {
                     var selectedPort = Port;
                     var rhythmInfo = (RhythmDeviceInfo)deviceInfo;
-                    var chipIds = rhythmInfo.ChipIds;
-                    var amplifierBufferSize = rhythmInfo.BufferSize;
-                    var auxBufferSize = rhythmInfo.BufferSize / RhythmDevice.AuxCommandCycle;
-                    return Observable.Create<HeadstageDataFrame>(observer =>
-                    {
-                        // Parse for AllConnected
-                        HeadstagePort effectivePort = selectedPort;
-                        if (selectedPort.HasFlag(HeadstagePort.AllConnected))
-                        {
-                            effectivePort &= ~HeadstagePort.AllConnected;
-                            for (int i = 0; i < chipIds.Length; i++)
-                            {
-                                if (chipIds[i].HasValue)
-                                {
-                                    effectivePort |= (HeadstagePort)(1 << i);
-                                }
-                            }
-                        }
-
-                        // Precalculate matrix sizes
-                        int totalStreams = 0;
-                        int totalAuxRows = 0;
-                        int totalAuxIndexes = 0;
-                        int totalAmplifierRows = 0;
-
-                        for (int i = 0; i < chipIds.Length; i++)
-                        {
-                            var chipId = chipIds[i];
-                            var currentPort = (HeadstagePort)(1 << i);
-                            bool isPortSelected = effectivePort.HasFlag(currentPort);
-                            if (!chipId.HasValue)
-                            {
-                                if (isPortSelected)
-                                {
-                                    throw new InvalidOperationException($"Headstage port {currentPort} is selected but no chip is connected.");
-                                }
-                                continue;
-                            }
-
-                            totalStreams += GetStreamsPerChip(chipId.Value);
-                            if (isPortSelected)
-                            {
-                                totalAuxRows += RhythmDevice.AuxInputsPerChip;
-                                totalAuxIndexes += 1;
-                                totalAmplifierRows += GetNumChannelsPerChip(chipId.Value);
-                            }
-                        }
-                        int[] auxOffsets = new int[totalAuxIndexes];
-                        int[] amplifierOffsets = new int[totalAmplifierRows];
-                        int currentStream = 0;
-                        int auxIndex = 0;
-                        int amplifierIndex = 0;
-
-                        // index array build
-                        for (int i = 0; i < chipIds.Length; i++)
-                        {
-                            var chipId = chipIds[i];
-
-                            if (chipId.HasValue)
-                            {
-                                var currentPort = (HeadstagePort)(1 << i);
-                                var isPortSelected = effectivePort.HasFlag(currentPort);
-                                var streamChannels = GetNumChannelsPerStream(chipId.Value);
-                                var numStreams = GetStreamsPerChip(chipId.Value);
-                                if (isPortSelected)
-                                {
-                                    // NB: Auxiliary inputs are read from the first stream of each chip only
-                                    auxOffsets[auxIndex++] = totalStreams + currentStream;
-                                    for (int s = 0; s < numStreams; s++)
-                                    {
-                                        for (int c = 0; c < streamChannels; c++)
-                                        {
-                                            amplifierOffsets[amplifierIndex++] = (RhythmDevice.AuxResultsPerStream + c) * totalStreams + (currentStream + s);
-                                        }
-                                    }
-                                }
-                                currentStream += numStreams;
-                            }
-                        }
-                        ushort[,] auxBuffer = new ushort[totalAuxRows, auxBufferSize];
-                        ushort[,] amplifierBuffer = new ushort[totalAmplifierRows, amplifierBufferSize];
-                        ulong[] clockBuffer = new ulong[amplifierBufferSize];
-                        uint[] sampleCountBuffer = new uint[amplifierBufferSize];
-                        ulong[] hubClockBuffer = new ulong[amplifierBufferSize];
-                        int sampleIndex = 0;
-                        var frameObserver = Observer.Create<oni.Frame>(frame =>
-                        {
-                            unsafe
-                            {
-                                var payload = (RhythmPayload*)frame.Data.ToPointer();
-                                CheckMagic(payload->Magic);
-                                clockBuffer[sampleIndex] = frame.Clock;
-                                hubClockBuffer[sampleIndex] = payload->HubClock;
-                                sampleCountBuffer[sampleIndex] = payload->SampleCount;
-
-                                var frameData = (ushort*)((byte*)payload + sizeof(RhythmPayload));
-                                // NB: Aux results arrive one sample period after their command was sent
-                                var auxCmd = (payload->SampleCount + (RhythmDevice.AuxCommandCycle - 1)) % RhythmDevice.AuxCommandCycle;
-                                if (auxCmd < RhythmDevice.AuxInputsPerChip)
-                                {
-                                    for (int i = 0; i < totalAuxIndexes; i++)
-                                    {
-                                        auxBuffer[i * RhythmDevice.AuxInputsPerChip + auxCmd, sampleIndex / RhythmDevice.AuxCommandCycle] = frameData[auxOffsets[i]];
-                                    }
-                                }
-                                for (int i = 0; i < totalAmplifierRows; i++)
-                                {
-                                    amplifierBuffer[i, sampleIndex] = frameData[amplifierOffsets[i]];
-                                }
-                            }
-                            if (++sampleIndex >= amplifierBufferSize)
-                            {
-                                var amplifierData = Mat.FromArray(amplifierBuffer);
-                                var auxData = Mat.FromArray(auxBuffer);
-
-                                var headstageFrame = new HeadstageDataFrame(clockBuffer, hubClockBuffer, sampleCountBuffer, amplifierData, auxData);
-                                observer.OnNext(headstageFrame);
-                                auxBuffer = new ushort[totalAuxRows, auxBufferSize];
-                                amplifierBuffer = new ushort[totalAmplifierRows, amplifierBufferSize];
-                                clockBuffer = new ulong[amplifierBufferSize];
-                                sampleCountBuffer = new uint[amplifierBufferSize];
-                                hubClockBuffer = new ulong[amplifierBufferSize];
-                                sampleIndex = 0;
-                            }
-
-                        }, observer.OnError, observer.OnCompleted);
-                        return rhythmInfo.Context
-                            .GetDeviceFrames(rhythmInfo.DeviceAddress)
-                            .SubscribeSafe(frameObserver);
-                    });
+                    var frames = rhythmInfo.Context
+                        .GetDeviceFrames(rhythmInfo.DeviceAddress)
+                        .Select(frame => (frame.Clock, frame.Data));
+                    return ReadHeadstageFrames(frames, rhythmInfo.ChipIds, rhythmInfo.BufferSize, selectedPort);
                 });
+        }
+
+        // NB: Each frame's data pointer is only valid during the OnNext that delivers it
+        internal static IObservable<HeadstageDataFrame> ReadHeadstageFrames(
+            IObservable<(ulong Clock, IntPtr Data)> frames,
+            Rhd2000ChipId?[] chipIds,
+            int bufferSize,
+            HeadstagePort selectedPort)
+        {
+            var amplifierBufferSize = bufferSize;
+            var auxBufferSize = bufferSize / RhythmDevice.AuxCommandCycle;
+            return Observable.Create<HeadstageDataFrame>(observer =>
+            {
+                // Parse for AllConnected
+                HeadstagePort effectivePort = selectedPort;
+                if (selectedPort.HasFlag(HeadstagePort.AllConnected))
+                {
+                    effectivePort &= ~HeadstagePort.AllConnected;
+                    for (int i = 0; i < chipIds.Length; i++)
+                    {
+                        if (chipIds[i].HasValue)
+                        {
+                            effectivePort |= (HeadstagePort)(1 << i);
+                        }
+                    }
+                }
+
+                // Precalculate matrix sizes
+                int totalStreams = 0;
+                int totalAuxRows = 0;
+                int totalAuxIndexes = 0;
+                int totalAmplifierRows = 0;
+
+                for (int i = 0; i < chipIds.Length; i++)
+                {
+                    var chipId = chipIds[i];
+                    var currentPort = (HeadstagePort)(1 << i);
+                    bool isPortSelected = effectivePort.HasFlag(currentPort);
+                    if (!chipId.HasValue)
+                    {
+                        if (isPortSelected)
+                        {
+                            throw new InvalidOperationException($"Headstage port {currentPort} is selected but no chip is connected.");
+                        }
+                        continue;
+                    }
+
+                    totalStreams += GetStreamsPerChip(chipId.Value);
+                    if (isPortSelected)
+                    {
+                        totalAuxRows += RhythmDevice.AuxInputsPerChip;
+                        totalAuxIndexes += 1;
+                        totalAmplifierRows += GetNumChannelsPerChip(chipId.Value);
+                    }
+                }
+                int[] auxOffsets = new int[totalAuxIndexes];
+                int[] amplifierOffsets = new int[totalAmplifierRows];
+                int currentStream = 0;
+                int auxIndex = 0;
+                int amplifierIndex = 0;
+
+                // index array build
+                for (int i = 0; i < chipIds.Length; i++)
+                {
+                    var chipId = chipIds[i];
+
+                    if (chipId.HasValue)
+                    {
+                        var currentPort = (HeadstagePort)(1 << i);
+                        var isPortSelected = effectivePort.HasFlag(currentPort);
+                        var streamChannels = GetNumChannelsPerStream(chipId.Value);
+                        var numStreams = GetStreamsPerChip(chipId.Value);
+                        if (isPortSelected)
+                        {
+                            // NB: Auxiliary inputs are read from the first stream of each chip only
+                            auxOffsets[auxIndex++] = totalStreams + currentStream;
+                            for (int s = 0; s < numStreams; s++)
+                            {
+                                for (int c = 0; c < streamChannels; c++)
+                                {
+                                    amplifierOffsets[amplifierIndex++] = (RhythmDevice.AuxResultsPerStream + c) * totalStreams + (currentStream + s);
+                                }
+                            }
+                        }
+                        currentStream += numStreams;
+                    }
+                }
+                ushort[,] auxBuffer = new ushort[totalAuxRows, auxBufferSize];
+                ushort[,] amplifierBuffer = new ushort[totalAmplifierRows, amplifierBufferSize];
+                ulong[] clockBuffer = new ulong[amplifierBufferSize];
+                uint[] sampleCountBuffer = new uint[amplifierBufferSize];
+                ulong[] hubClockBuffer = new ulong[amplifierBufferSize];
+                int sampleIndex = 0;
+                var frameObserver = Observer.Create<(ulong Clock, IntPtr Data)>(frame =>
+                {
+                    unsafe
+                    {
+                        var payload = (RhythmPayload*)frame.Data.ToPointer();
+                        CheckMagic(payload->Magic);
+                        clockBuffer[sampleIndex] = frame.Clock;
+                        hubClockBuffer[sampleIndex] = payload->HubClock;
+                        sampleCountBuffer[sampleIndex] = payload->SampleCount;
+
+                        var frameData = (ushort*)((byte*)payload + sizeof(RhythmPayload));
+                        // NB: Aux results arrive one sample period after their command was sent
+                        var auxCmd = (payload->SampleCount + (RhythmDevice.AuxCommandCycle - 1)) % RhythmDevice.AuxCommandCycle;
+                        if (auxCmd < RhythmDevice.AuxInputsPerChip)
+                        {
+                            for (int i = 0; i < totalAuxIndexes; i++)
+                            {
+                                auxBuffer[i * RhythmDevice.AuxInputsPerChip + auxCmd, sampleIndex / RhythmDevice.AuxCommandCycle] = frameData[auxOffsets[i]];
+                            }
+                        }
+                        for (int i = 0; i < totalAmplifierRows; i++)
+                        {
+                            amplifierBuffer[i, sampleIndex] = frameData[amplifierOffsets[i]];
+                        }
+                    }
+                    if (++sampleIndex >= amplifierBufferSize)
+                    {
+                        var amplifierData = Mat.FromArray(amplifierBuffer);
+                        var auxData = Mat.FromArray(auxBuffer);
+
+                        var headstageFrame = new HeadstageDataFrame(clockBuffer, hubClockBuffer, sampleCountBuffer, amplifierData, auxData);
+                        observer.OnNext(headstageFrame);
+                        auxBuffer = new ushort[totalAuxRows, auxBufferSize];
+                        amplifierBuffer = new ushort[totalAmplifierRows, amplifierBufferSize];
+                        clockBuffer = new ulong[amplifierBufferSize];
+                        sampleCountBuffer = new uint[amplifierBufferSize];
+                        hubClockBuffer = new ulong[amplifierBufferSize];
+                        sampleIndex = 0;
+                    }
+
+                }, observer.OnError, observer.OnCompleted);
+                return frames.SubscribeSafe(frameObserver);
+            });
         }
 
         /// <summary>

@@ -27,7 +27,13 @@ namespace OpenEphys.AcquisitionBoard
         internal const int DefaultIndex = -1;
 
         internal AcquisitionBoardContextTask(int index, Onix1.ValidationLevel validationLevel = Onix1.ValidationLevel.Normal)
-            : base(Driver, index, validationLevel)
+            : this(Driver, index, validationLevel)
+        {
+        }
+
+        // NB: The driver is a parameter only so that tests can open the ONI test driver
+        internal AcquisitionBoardContextTask(string driver, int index, Onix1.ValidationLevel validationLevel)
+            : base(driver, index, validationLevel)
         {
             try
             {
@@ -46,7 +52,7 @@ namespace OpenEphys.AcquisitionBoard
             }
         }
 
-        static (byte major, byte minor, byte patch) GetSemverComponents(uint version)
+        internal static (byte major, byte minor, byte patch) GetSemverComponents(uint version)
         {
             return (major: (byte)((version >> 16) & 0xFF), minor: (byte)((version >> 8) & 0xFF), patch: (byte)(version & 0xFF));
         }

@@ -89,7 +89,11 @@ namespace OpenEphys.AcquisitionBoard
         static Version GetGatewareVersion(ContextTask context, uint deviceAddress)
         {
             uint gatewareVersion = (uint)context.ReadRegister(deviceAddress, PortController.GATEWARE_VERSION);
+            return ParseGatewareVersion(gatewareVersion);
+        }
 
+        internal static Version ParseGatewareVersion(uint gatewareVersion)
+        {
             int patch = (int)(gatewareVersion & 0xFF);
             int minor = (int)((gatewareVersion >> 8) & 0xFF);
             int major = (int)((gatewareVersion >> 16) & 0xFF);
@@ -98,7 +102,7 @@ namespace OpenEphys.AcquisitionBoard
             return new Version(major, minor, patch, rc);
         }
 
-        static string CreateGatewareVersionString(Version version)
+        internal static string CreateGatewareVersionString(Version version)
         {
             string versionString = $"v{version.Major}.{version.Minor}.{version.Build}";
             int rc = version.Revision;

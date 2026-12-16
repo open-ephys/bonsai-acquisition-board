@@ -174,6 +174,22 @@ namespace OpenEphys.AcquisitionBoard
         /// <param name="newSampleRate">The new per-channel sampling rate for RHD2000 chips connected to the Rhythm FPGA.</param>
         public void SetSampleRate(AmplifierSampleRate newSampleRate)
         {
+            uint hubClockSel = GetHubClockSelect(newSampleRate);
+            device.Context.WriteRegister(RHYTHM_HUB_MANAGER, HUB_CLOCK_SEL, hubClockSel);
+            uint hubClockBusy;
+            do
+            {
+                hubClockBusy = device.Context.ReadRegister(RHYTHM_HUB_MANAGER, HUB_CLOCK_BUSY);
+            } while (hubClockBusy != 0);
+
+            sampleRate = newSampleRate;
+        }
+
+        /// <summary>
+        /// Gets the value of the Rhythm hub manager clock selection register for a per-channel sampling rate.
+        /// </summary>
+        internal static uint GetHubClockSelect(AmplifierSampleRate sampleRate)
+        {
             /*
             * Sample rate in the new board is controlled by a register in the Rhythm hub manager.
             * To control it, 3 main clocks are created through PLLs. Clock can be chosen from one
@@ -186,7 +202,7 @@ namespace OpenEphys.AcquisitionBoard
             uint divEn;
             uint clockSel;
             uint divider;
-            switch (newSampleRate)
+            switch (sampleRate)
             {
                 case AmplifierSampleRate.SampleRate1000Hz:
                     divEn = 1;
@@ -264,24 +280,21 @@ namespace OpenEphys.AcquisitionBoard
                     divider = 0;
                     break;
                 default:
-                    throw new ArgumentOutOfRangeException(nameof(newSampleRate), newSampleRate, $"Unsupported sample rate: {newSampleRate}.");
+                    throw new ArgumentOutOfRangeException(nameof(sampleRate), sampleRate, $"Unsupported sample rate: {sampleRate}.");
             }
-            uint hubClockSel = ((divider & 0xF) << 3) + ((clockSel & 0x3) << 1) + (divEn & 0x1);
-            device.Context.WriteRegister(RHYTHM_HUB_MANAGER, HUB_CLOCK_SEL, hubClockSel);
-            uint hubClockBusy;
-            do
-            {
-                hubClockBusy = device.Context.ReadRegister(RHYTHM_HUB_MANAGER, HUB_CLOCK_BUSY);
-            } while (hubClockBusy != 0);
-
-            sampleRate = newSampleRate;
+            return ((divider & 0xF) << 3) + ((clockSel & 0x3) << 1) + (divEn & 0x1);
         }
 
         /// <summary>
         /// Returns the current per-channel sampling rate (in Hz) as a floating-point number.
         /// </summary>
         /// <returns>The current per-channel sampling rate (in Hz) as a floating-point number.</returns>
-        public double GetSampleRate()
+        public double GetSampleRate() => GetSampleRate(sampleRate);
+
+        /// <summary>
+        /// Returns a per-channel sampling rate (in Hz) as a floating-point number, or -1 if it is not supported.
+        /// </summary>
+        internal static double GetSampleRate(AmplifierSampleRate sampleRate)
         {
             switch (sampleRate)
             {
@@ -338,6 +351,18 @@ namespace OpenEphys.AcquisitionBoard
         /// <param name="bank">The RAM bank (0-15) on which to upload the command list.</param>
         public void UploadCommandList(List<int> commandList, AuxCmdSlot auxCommandSlot, uint bank)
         {
+            uint address = GetCommandListAddress(auxCommandSlot, bank);
+            for (uint i = 0; i < commandList.Count; ++i)
+            {
+                device.WriteRegister(address + i, (uint)commandList[(int)i]);
+            }
+        }
+
+        /// <summary>
+        /// Gets the register address of the first command of an auxiliary command slot and RAM bank (0-15).
+        /// </summary>
+        internal static uint GetCommandListAddress(AuxCmdSlot auxCommandSlot, uint bank)
+        {
             if (auxCommandSlot != AuxCmdSlot.AuxCmd1 && auxCommandSlot != AuxCmdSlot.AuxCmd2 && auxCommandSlot != AuxCmdSlot.AuxCmd3)
             {
                 throw new ArgumentOutOfRangeException(nameof(auxCommandSlot), auxCommandSlot, $"Unsupported auxiliary command slot: {auxCommandSlot}.");
@@ -368,10 +393,7 @@ namespace OpenEphys.AcquisitionBoard
                     aux_select = 0;
                     break;
             }
-            for (uint i = 0; i < commandList.Count; ++i)
-            {
-                device.WriteRegister(base_address + bank_select + aux_select + i, (uint)commandList[(int)i]);
-            }
+            return base_address + bank_select + aux_select;
         }
 
         /// <summary>
@@ -381,6 +403,15 @@ namespace OpenEphys.AcquisitionBoard
         /// <param name="auxCommandSlot">The auxiliary command slot to be selected.</param>
         /// <param name="bank">The RAM bank (0-15) to be selected.</param>
         public void SelectAuxCommandBank(BoardPort port, AuxCmdSlot auxCommandSlot, int bank)
+        {
+            var (registerAddress, value, mask) = GetAuxCommandBankField(port, auxCommandSlot, bank);
+            WriteRegMask(registerAddress, value, mask);
+        }
+
+        /// <summary>
+        /// Gets the register, value and mask that select an auxiliary command bank (0-15) of a slot for a SPI port.
+        /// </summary>
+        internal static (uint Register, uint Value, uint Mask) GetAuxCommandBankField(BoardPort port, AuxCmdSlot auxCommandSlot, int bank)
         {
             int bitShift;
 
@@ -412,18 +443,13 @@ namespace OpenEphys.AcquisitionBoard
                     throw new ArgumentOutOfRangeException(nameof(port), port, $"Unsupported port: {port}.");
             }
 
-            switch (auxCommandSlot)
+            var registerAddress = auxCommandSlot switch
             {
-                case AuxCmdSlot.AuxCmd1:
-                    WriteRegMask(RhythmDevice.AUXCMD_BANK_1, (uint)(bank << bitShift), (uint)(0x000f << bitShift));
-                    break;
-                case AuxCmdSlot.AuxCmd2:
-                    WriteRegMask(RhythmDevice.AUXCMD_BANK_2, (uint)(bank << bitShift), (uint)(0x000f << bitShift));
-                    break;
-                case AuxCmdSlot.AuxCmd3:
-                    WriteRegMask(RhythmDevice.AUXCMD_BANK_3, (uint)(bank << bitShift), (uint)(0x000f << bitShift));
-                    break;
-            }
+                AuxCmdSlot.AuxCmd1 => RhythmDevice.AUXCMD_BANK_1,
+                AuxCmdSlot.AuxCmd2 => RhythmDevice.AUXCMD_BANK_2,
+                _ => RhythmDevice.AUXCMD_BANK_3,
+            };
+            return (registerAddress, (uint)(bank << bitShift), (uint)(0x000f << bitShift));
         }
 
         /// <summary>
@@ -434,6 +460,16 @@ namespace OpenEphys.AcquisitionBoard
         /// <param name="loopIndex">The command sequence loop index (0-1023).</param>
         /// <param name="endIndex">The command sequence end point index (0-1023).</param>
         public void SelectAuxCommandLength(AuxCmdSlot auxCommandSlot, int loopIndex, int endIndex)
+        {
+            var (loopRegister, endRegister) = GetAuxCommandLengthRegisters(auxCommandSlot, loopIndex, endIndex);
+            device.WriteRegister(loopRegister, (uint)loopIndex);
+            device.WriteRegister(endRegister, (uint)endIndex);
+        }
+
+        /// <summary>
+        /// Gets the loop index and end index registers of an auxiliary command slot, checking both indices (0-1023).
+        /// </summary>
+        internal static (uint LoopRegister, uint EndRegister) GetAuxCommandLengthRegisters(AuxCmdSlot auxCommandSlot, int loopIndex, int endIndex)
         {
             if (auxCommandSlot != AuxCmdSlot.AuxCmd1 && auxCommandSlot != AuxCmdSlot.AuxCmd2 && auxCommandSlot != AuxCmdSlot.AuxCmd3)
             {
@@ -450,21 +486,12 @@ namespace OpenEphys.AcquisitionBoard
                 throw new ArgumentOutOfRangeException(nameof(endIndex), endIndex, $"{nameof(endIndex)} must be between 0 and 1023.");
             }
 
-            switch (auxCommandSlot)
+            return auxCommandSlot switch
             {
-                case AuxCmdSlot.AuxCmd1:
-                    device.WriteRegister(RhythmDevice.LOOP_AUXCMD_INDEX_1, (uint)loopIndex);
-                    device.WriteRegister(RhythmDevice.MAX_AUXCMD_INDEX_1, (uint)endIndex);
-                    break;
-                case AuxCmdSlot.AuxCmd2:
-                    device.WriteRegister(RhythmDevice.LOOP_AUXCMD_INDEX_2, (uint)loopIndex);
-                    device.WriteRegister(RhythmDevice.MAX_AUXCMD_INDEX_2, (uint)endIndex);
-                    break;
-                case AuxCmdSlot.AuxCmd3:
-                    device.WriteRegister(RhythmDevice.LOOP_AUXCMD_INDEX_3, (uint)loopIndex);
-                    device.WriteRegister(RhythmDevice.MAX_AUXCMD_INDEX_3, (uint)endIndex);
-                    break;
-            }
+                AuxCmdSlot.AuxCmd1 => (RhythmDevice.LOOP_AUXCMD_INDEX_1, RhythmDevice.MAX_AUXCMD_INDEX_1),
+                AuxCmdSlot.AuxCmd2 => (RhythmDevice.LOOP_AUXCMD_INDEX_2, RhythmDevice.MAX_AUXCMD_INDEX_2),
+                _ => (RhythmDevice.LOOP_AUXCMD_INDEX_3, RhythmDevice.MAX_AUXCMD_INDEX_3),
+            };
         }
 
         /// <summary>
@@ -515,6 +542,16 @@ namespace OpenEphys.AcquisitionBoard
         /// </remarks>
         public void SetCableDelay(BoardPort port, int delay)
         {
+            var (value, mask) = GetCableDelayField(port, delay);
+            cableDelay[(int)port] = delay;
+            WriteRegMask(RhythmDevice.CABLE_DELAY, value, mask);
+        }
+
+        /// <summary>
+        /// Gets the value and mask of the cable delay register field of a SPI port, checking the delay (0-15).
+        /// </summary>
+        internal static (uint Value, uint Mask) GetCableDelayField(BoardPort port, int delay)
+        {
             int bitShift;
 
             if (delay < 0 || delay > 15)
@@ -526,25 +563,21 @@ namespace OpenEphys.AcquisitionBoard
             {
                 case BoardPort.PortA:
                     bitShift = 0;
-                    cableDelay[0] = delay;
                     break;
                 case BoardPort.PortB:
                     bitShift = 4;
-                    cableDelay[1] = delay;
                     break;
                 case BoardPort.PortC:
                     bitShift = 8;
-                    cableDelay[2] = delay;
                     break;
                 case BoardPort.PortD:
                     bitShift = 12;
-                    cableDelay[3] = delay;
                     break;
                 default:
                     throw new ArgumentOutOfRangeException(nameof(port), port, $"Unsupported port: {port}.");
             }
 
-            WriteRegMask(RhythmDevice.CABLE_DELAY, (uint)(delay << bitShift), (uint)(0x000f << bitShift));
+            return ((uint)(delay << bitShift), (uint)(0x000f << bitShift));
         }
 
         /// <summary>
@@ -569,13 +602,22 @@ namespace OpenEphys.AcquisitionBoard
         /// </param>
         public void SetDataSource(int stream, BoardDataSource dataSource)
         {
+            var (registerAddress, value, mask) = GetDataSourceField(stream, dataSource);
+            WriteRegMask(registerAddress, value, mask);
+        }
+
+        /// <summary>
+        /// Gets the register, value and mask that assign a data source to a data stream (0-15).
+        /// </summary>
+        internal static (uint Register, uint Value, uint Mask) GetDataSourceField(int stream, BoardDataSource dataSource)
+        {
             if (stream < 0 || stream > (MAX_DATA_STREAMS - 1))
             {
                 throw new ArgumentOutOfRangeException(nameof(stream), stream, $"{nameof(stream)} must be between 0 and {MAX_DATA_STREAMS - 1}.");
             }
             uint registerAddress = RhythmDevice.DATA_STREAM_1_8_SEL + (uint)(stream / 8);
             int bitShift = 4 * (stream % 8);
-            WriteRegMask(registerAddress, (uint)dataSource << (int)bitShift, (uint)(0x000f << bitShift));
+            return (registerAddress, (uint)dataSource << (int)bitShift, (uint)(0x000f << bitShift));
         }
 
         /// <summary>
@@ -585,16 +627,13 @@ namespace OpenEphys.AcquisitionBoard
         /// <param name="enabled">Enables the USB data stream if set to true or disables it if set to false.</param>
         public void EnableDataStream(int stream, bool enabled)
         {
-            if (stream < 0 || stream > (MAX_DATA_STREAMS - 1))
-            {
-                throw new ArgumentOutOfRangeException(nameof(stream), stream, $"{nameof(stream)} must be between 0 and {MAX_DATA_STREAMS - 1}.");
-            }
+            var (value, mask) = GetDataStreamEnableField(stream, enabled);
 
             if (enabled)
             {
                 if (!dataStreamEnabled[stream])
                 {
-                    WriteRegMask(RhythmDevice.DATA_STREAM_EN, (uint)(0x0001 << stream), (uint)(0x0001 << stream));
+                    WriteRegMask(RhythmDevice.DATA_STREAM_EN, value, mask);
                     dataStreamEnabled[stream] = true;
                     ++numDataStreams;
                 }
@@ -603,11 +642,24 @@ namespace OpenEphys.AcquisitionBoard
             {
                 if (dataStreamEnabled[stream])
                 {
-                    WriteRegMask(RhythmDevice.DATA_STREAM_EN, (uint)(0x0000 << stream), (uint)(0x0001 << stream));
+                    WriteRegMask(RhythmDevice.DATA_STREAM_EN, value, mask);
                     dataStreamEnabled[stream] = false;
                     numDataStreams--;
                 }
             }
+        }
+
+        /// <summary>
+        /// Gets the value and mask of the data stream enable register field of a data stream (0-15).
+        /// </summary>
+        internal static (uint Value, uint Mask) GetDataStreamEnableField(int stream, bool enabled)
+        {
+            if (stream < 0 || stream > (MAX_DATA_STREAMS - 1))
+            {
+                throw new ArgumentOutOfRangeException(nameof(stream), stream, $"{nameof(stream)} must be between 0 and {MAX_DATA_STREAMS - 1}.");
+            }
+
+            return ((uint)((enabled ? 0x0001 : 0x0000) << stream), (uint)(0x0001 << stream));
         }
 
         /// <summary>
@@ -626,13 +678,22 @@ namespace OpenEphys.AcquisitionBoard
         /// <param name="enabled">Enables the channel if set to true or disables it if set to false.</param>
         public void EnableDac(int dacChannel, bool enabled)
         {
+            var (registerAddress, value, mask) = GetDacEnableField(dacChannel, enabled);
+            WriteRegMask(registerAddress, value, mask);
+        }
+
+        /// <summary>
+        /// Gets the register, value and mask that enable or disable a DAC channel (0-7).
+        /// </summary>
+        internal static (uint Register, uint Value, uint Mask) GetDacEnableField(int dacChannel, bool enabled)
+        {
             if (dacChannel < 0 || dacChannel > 7)
             {
                 throw new ArgumentOutOfRangeException(nameof(dacChannel), dacChannel, $"{nameof(dacChannel)} must be between 0 and 7.");
             }
             uint registerAddress = RhythmDevice.DAC_SEL_1 + (uint)dacChannel;
             uint value = enabled ? (uint)0x0400 : 0;
-            WriteRegMask(registerAddress, value, (uint)0x0400);
+            return (registerAddress, value, (uint)0x0400);
         }
 
         /// <summary>
@@ -641,11 +702,20 @@ namespace OpenEphys.AcquisitionBoard
         /// <param name="gain">A number between 0 and 7 indicating the power of two by which to scale digital signals.</param>
         public void SetDacGain(int gain)
         {
+            var (value, mask) = GetDacGainField(gain);
+            WriteRegMask(RhythmDevice.DAC_CTL, value, mask);
+        }
+
+        /// <summary>
+        /// Gets the value and mask of the DAC gain field (0-7) of the DAC control register.
+        /// </summary>
+        internal static (uint Value, uint Mask) GetDacGainField(int gain)
+        {
             if (gain < 0 || gain > 7)
             {
                 throw new ArgumentOutOfRangeException(nameof(gain), gain, $"{nameof(gain)} must be between 0 and 7.");
             }
-            WriteRegMask(RhythmDevice.DAC_CTL, (uint)gain << 7, (uint)0x07 << 7);
+            return ((uint)gain << 7, (uint)0x07 << 7);
         }
 
         /// <summary>
@@ -655,12 +725,21 @@ namespace OpenEphys.AcquisitionBoard
         /// <param name="noiseSuppress">A number between 0 and 127 specifying the audio noise suppression factor.</param>
         public void SetAudioNoiseSuppress(int noiseSuppress)
         {
+            var (value, mask) = GetAudioNoiseSuppressField(noiseSuppress);
+            WriteRegMask(RhythmDevice.DAC_CTL, value, mask);
+        }
+
+        /// <summary>
+        /// Gets the value and mask of the audio noise suppression field (0-127) of the DAC control register.
+        /// </summary>
+        internal static (uint Value, uint Mask) GetAudioNoiseSuppressField(int noiseSuppress)
+        {
             if (noiseSuppress < 0 || noiseSuppress > 127)
             {
                 throw new ArgumentOutOfRangeException(nameof(noiseSuppress), noiseSuppress, $"{nameof(noiseSuppress)} must be between 0 and 127.");
             }
 
-            WriteRegMask(RhythmDevice.DAC_CTL, (uint)noiseSuppress, (uint)0x7F);
+            return ((uint)noiseSuppress, (uint)0x7F);
         }
 
         /// <summary>
@@ -670,6 +749,15 @@ namespace OpenEphys.AcquisitionBoard
         /// <param name="dacChannel">The DAC channel to which the data stream will be assigned.</param>
         /// <param name="stream">The data stream to assign to the DAC channel.</param>
         public void SelectDacDataStream(int dacChannel, int stream)
+        {
+            var (registerAddress, value, mask) = GetDacDataStreamField(dacChannel, stream);
+            WriteRegMask(registerAddress, value, mask);
+        }
+
+        /// <summary>
+        /// Gets the register, value and mask that assign a data stream to a DAC channel (0-7).
+        /// </summary>
+        internal static (uint Register, uint Value, uint Mask) GetDacDataStreamField(int dacChannel, int stream)
         {
             if (dacChannel < 0 || dacChannel > 7)
             {
@@ -683,7 +771,7 @@ namespace OpenEphys.AcquisitionBoard
 
             uint registerAddress = RhythmDevice.DAC_SEL_1 + (uint)dacChannel;
             uint value = (uint)stream << 5;
-            WriteRegMask(registerAddress, value, 0x1F << 5);
+            return (registerAddress, value, 0x1F << 5);
         }
 
         /// <summary>
@@ -692,6 +780,15 @@ namespace OpenEphys.AcquisitionBoard
         /// <param name="dacChannel">The DAC channel to which the amplifier channel will be assigned.</param>
         /// <param name="dataChannel">The amplifier channel to assign to the DAC channel.</param>
         public void SelectDacDataChannel(int dacChannel, int dataChannel)
+        {
+            var (registerAddress, value, mask) = GetDacDataChannelField(dacChannel, dataChannel);
+            WriteRegMask(registerAddress, value, mask);
+        }
+
+        /// <summary>
+        /// Gets the register, value and mask that assign an amplifier channel (0-31) to a DAC channel (0-7).
+        /// </summary>
+        internal static (uint Register, uint Value, uint Mask) GetDacDataChannelField(int dacChannel, int dataChannel)
         {
             if (dacChannel < 0 || dacChannel > 7)
             {
@@ -705,7 +802,7 @@ namespace OpenEphys.AcquisitionBoard
 
             uint registerAddress = RhythmDevice.DAC_SEL_1 + (uint)dacChannel;
             uint value = (uint)dataChannel;
-            WriteRegMask(registerAddress, value, 0x1F);
+            return (registerAddress, value, 0x1F);
         }
 
         /// <summary>
@@ -741,12 +838,21 @@ namespace OpenEphys.AcquisitionBoard
         /// </remarks>
         public void SetDacHighpassFilter(double cutoff)
         {
+            var filterCoefficient = GetDacHighpassFilterCoefficient(cutoff, GetSampleRate());
+            WriteRegMask(RhythmDevice.HPF, filterCoefficient, 0xFFFF);
+        }
+
+        /// <summary>
+        /// Gets the 16-bit coefficient of the DAC high-pass filters for a cutoff frequency and sampling rate (in Hz).
+        /// </summary>
+        internal static uint GetDacHighpassFilterCoefficient(double cutoff, double sampleRate)
+        {
             double b;
             int filterCoefficient;
 
             // Note that the filter coefficient is a function of the amplifier sample rate, so this
             // function should be called after the sample rate is changed.
-            b = 1.0 - Math.Exp(-2.0 * Math.PI * cutoff / GetSampleRate());
+            b = 1.0 - Math.Exp(-2.0 * Math.PI * cutoff / sampleRate);
 
             // In hardware, the filter coefficient is represented as a 16-bit number.
             filterCoefficient = (int)Math.Floor(65536.0 * b + 0.5);
@@ -760,7 +866,7 @@ namespace OpenEphys.AcquisitionBoard
                 filterCoefficient = 65535;
             }
 
-            WriteRegMask(RhythmDevice.HPF, (uint)filterCoefficient, 0xFFFF);
+            return (uint)filterCoefficient;
         }
 
         /// <summary>
@@ -777,6 +883,15 @@ namespace OpenEphys.AcquisitionBoard
         /// </param>
         public void SetDacThreshold(int dacChannel, int threshold, bool trigPolarity)
         {
+            var (registerAddress, value) = GetDacThresholdRegister(dacChannel, threshold, trigPolarity);
+            device.WriteRegister(registerAddress, value);
+        }
+
+        /// <summary>
+        /// Gets the register and value that set the threshold (0-65535) and polarity of a DAC channel (0-7).
+        /// </summary>
+        internal static (uint Register, uint Value) GetDacThresholdRegister(int dacChannel, int threshold, bool trigPolarity)
+        {
             if (dacChannel < 0 || dacChannel > 7)
             {
                 throw new ArgumentOutOfRangeException(nameof(dacChannel), dacChannel, $"{nameof(dacChannel)} must be between 0 and 7.");
@@ -790,7 +905,7 @@ namespace OpenEphys.AcquisitionBoard
             uint registerAddress = RhythmDevice.DAC_THRESH_1 + (uint)dacChannel;
             uint value = (uint)((threshold & 0x0FFFF) + ((trigPolarity ? 1 : 0) << 16));
 
-            device.WriteRegister(registerAddress, value);
+            return (registerAddress, value);
         }
 
         /// <summary>
@@ -819,12 +934,22 @@ namespace OpenEphys.AcquisitionBoard
         /// </param>
         public void SetExternalFastSettleChannel(int channel)
         {
+            var (value, mask) = GetTtlInputChannelField(channel);
+            WriteRegMask(RhythmDevice.EXTERNAL_FAST_SETTLE, value, mask);
+        }
+
+        /// <summary>
+        /// Gets the value and mask of the TTL input (0-15) field shared by the external fast settle and
+        /// external digital output registers.
+        /// </summary>
+        internal static (uint Value, uint Mask) GetTtlInputChannelField(int channel)
+        {
             if (channel < 0 || channel > 15)
             {
                 throw new ArgumentOutOfRangeException(nameof(channel), channel, $"{nameof(channel)} must be between 0 and 15.");
             }
 
-            WriteRegMask(RhythmDevice.EXTERNAL_FAST_SETTLE, (uint)channel, 0x0F);
+            return ((uint)channel, 0x0F);
         }
 
         /// <summary>
@@ -844,9 +969,8 @@ namespace OpenEphys.AcquisitionBoard
         /// </remarks>
         public void EnableExternalDigOut(BoardPort port, bool enable)
         {
-            uint registerAddress = RhythmDevice.EXTERNAL_DIGOUT_A + (uint)port;
             uint value = enable ? (uint)1 << 4 : 0;
-            WriteRegMask(registerAddress, value, 1 << 4);
+            WriteRegMask(GetExternalDigOutRegister(port), value, 1 << 4);
         }
 
         /// <summary>
@@ -862,15 +986,14 @@ namespace OpenEphys.AcquisitionBoard
         /// </param>
         public void SetExternalDigOutChannel(BoardPort port, int channel)
         {
-            if (channel < 0 || channel > 15)
-            {
-                throw new ArgumentOutOfRangeException(nameof(channel), channel, $"{nameof(channel)} must be between 0 and 15.");
-            }
-
-            uint registerAddress = RhythmDevice.EXTERNAL_DIGOUT_A + (uint)port;
-            uint value = (uint)channel;
-            WriteRegMask(registerAddress, value, 0x0F);
+            var (value, mask) = GetTtlInputChannelField(channel);
+            WriteRegMask(GetExternalDigOutRegister(port), value, mask);
         }
+
+        /// <summary>
+        /// Gets the external digital output register of a SPI port.
+        /// </summary>
+        internal static uint GetExternalDigOutRegister(BoardPort port) => RhythmDevice.EXTERNAL_DIGOUT_A + (uint)port;
 
         /// <summary>
         /// Sets the TTL output mode of the board.
@@ -882,12 +1005,21 @@ namespace OpenEphys.AcquisitionBoard
         /// </param>
         public void SetTtlMode(int mode)
         {
+            var (value, mask) = GetTtlModeField(mode);
+            WriteRegMask(RhythmDevice.MODE, value, mask);
+        }
+
+        /// <summary>
+        /// Gets the value and mask of the TTL output mode field (0-1) of the mode register.
+        /// </summary>
+        internal static (uint Value, uint Mask) GetTtlModeField(int mode)
+        {
             if (mode < 0 || mode > 1)
             {
                 throw new ArgumentOutOfRangeException(nameof(mode), mode, $"{nameof(mode)} must be between 0 and 1.");
             }
 
-            WriteRegMask(RhythmDevice.MODE, (uint)mode << (int)RhythmMode.TTL_OUT_MODE, 1 << (int)RhythmMode.TTL_OUT_MODE);
+            return ((uint)mode << (int)RhythmMode.TTL_OUT_MODE, 1 << (int)RhythmMode.TTL_OUT_MODE);
         }
     }
 }
