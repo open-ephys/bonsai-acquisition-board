@@ -8,17 +8,17 @@ namespace OpenEphys.AcquisitionBoard
     /// Configures the TTL output device of the acquisition board.
     /// </summary>
     /// <remarks>
-    /// This configuration operator can be linked to a data IO operator, such as <see cref="TTLOutput"/>,
+    /// This configuration operator can be linked to a data IO operator, such as <see cref="DigitalOutput"/>,
     /// using a shared <c>DeviceName</c>.
     /// </remarks>
     [Description("Configures the TTL output device of the acquisition board.")]
-    public class ConfigureTTLOut : SingleDeviceFactory<AcquisitionBoardContextTask>
+    public class ConfigureDigitalOutput : SingleDeviceFactory<AcquisitionBoardContextTask>
     {
         /// <summary>
-        /// Initializes a new instance of the <see cref="ConfigureTTLOut"/> class.
+        /// Initializes a new instance of the <see cref="ConfigureDigitalOutput"/> class.
         /// </summary>
-        internal ConfigureTTLOut()
-            : base(typeof(TTLOut))
+        internal ConfigureDigitalOutput()
+            : base(typeof(DigitalOut))
         {
         }
 
@@ -50,13 +50,13 @@ namespace OpenEphys.AcquisitionBoard
             return source.ConfigureAndLatchDevice(context =>
             {
                 var device = context.GetDeviceContext(deviceAddress, DeviceType);
-                device.WriteRegister(TTLOut.MODE, immediateMode ? 1u : 0u);
+                device.WriteRegister(DigitalOut.MODE, immediateMode ? 1u : 0u);
                 return DeviceManager.RegisterDevice(deviceName, device, DeviceType);
             });
         }
     }
 
-    static class TTLOut
+    static class DigitalOut
     {
         public const int ID = 0x10002;
         public const uint MinimumVersion = 1;
@@ -68,7 +68,7 @@ namespace OpenEphys.AcquisitionBoard
         internal class NameConverter : DeviceNameConverter
         {
             public NameConverter()
-                : base(typeof(TTLOut))
+                : base(typeof(DigitalOut))
             {
             }
         }

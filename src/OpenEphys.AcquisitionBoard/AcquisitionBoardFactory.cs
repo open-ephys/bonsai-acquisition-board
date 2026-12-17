@@ -18,7 +18,7 @@ namespace OpenEphys.AcquisitionBoard
     public abstract class AcquisitionBoardFactory : MultiDeviceFactory<AcquisitionBoardContextTask>
     {
         ConfigureRhythmDevice rhythm = new();
-        ConfigureTTLOut ttlOutput = new();
+        ConfigureDigitalOutput digitalOutput = new();
         ConfigureAnalogOutput analogOutput = new();
         ConfigureHarpRhythm harpRhythm = new() { Enable = true };
         ConfigureHeartbeat heartbeat = new();
@@ -55,10 +55,10 @@ namespace OpenEphys.AcquisitionBoard
         [TypeConverter(typeof(SingleDeviceFactoryConverter))]
         [Description("Specifies the configuration for the TTL output device in the acquisition board.")]
         [Category(DevicesCategory)]
-        public ConfigureTTLOut TTLOutput
+        public ConfigureDigitalOutput DigitalOutput
         {
-            get => ttlOutput;
-            set => SetDevice(ref ttlOutput, value);
+            get => digitalOutput;
+            set => SetDevice(ref digitalOutput, value);
         }
 
         /// <summary>
@@ -115,7 +115,7 @@ namespace OpenEphys.AcquisitionBoard
             Heartbeat.DeviceAddress = 0;
             MemoryMonitor.DeviceAddress = 1;
             Rhythm.DeviceAddress = 0x0101;
-            TTLOutput.DeviceAddress = 0x0102;
+            DigitalOutput.DeviceAddress = 0x0102;
             AnalogOutput.DeviceAddress = 0x0103;
             HarpRhythm.DeviceAddress = 0x0104;
         }
@@ -154,7 +154,7 @@ namespace OpenEphys.AcquisitionBoard
 
             yield return Rhythm;
             yield return MemoryMonitor;
-            yield return TTLOutput;
+            yield return DigitalOutput;
             yield return AnalogOutput;
             yield return HarpRhythm;
         }

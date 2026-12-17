@@ -5,7 +5,6 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Xml.Serialization;
 using OpenEphys.Onix1;
-using Rhythm.Net;
 using Xunit;
 
 namespace OpenEphys.AcquisitionBoard.Tests
@@ -64,7 +63,7 @@ namespace OpenEphys.AcquisitionBoard.Tests
             var factory = Create(type);
             Assert.Equal(254u, factory.PortControl.DeviceAddress);
             Assert.Equal(0x0101u, factory.Rhythm.DeviceAddress);
-            Assert.Equal(0x0102u, factory.TTLOutput.DeviceAddress);
+            Assert.Equal(0x0102u, factory.DigitalOutput.DeviceAddress);
             Assert.Equal(0x0103u, factory.AnalogOutput.DeviceAddress);
             Assert.Equal(0u, factory.Heartbeat.DeviceAddress);
             Assert.Equal(1u, factory.MemoryMonitor.DeviceAddress);

@@ -12,15 +12,15 @@ namespace OpenEphys.AcquisitionBoard
     /// </summary>
     /// <remarks>
     /// This data IO operator must be linked to an appropriate configuration, such as a <see
-    /// cref="ConfigureTTLOut"/>, using a shared <c>DeviceName</c>. Whether the outputs are updated
+    /// cref="ConfigureDigitalOutput"/>, using a shared <c>DeviceName</c>. Whether the outputs are updated
     /// immediately or synchronized with the acquisition board sample clock is determined by <see
-    /// cref="ConfigureTTLOut.ImmediateMode"/>.
+    /// cref="ConfigureDigitalOutput.ImmediateMode"/>.
     /// </remarks>
     [Description("Sends digital output data to the TTL output pins of the acquisition board.")]
-    public class TTLOutput : Sink<TTLState>
+    public class DigitalOutput : Sink<TTLState>
     {
         /// <inheritdoc cref = "SingleDeviceFactory{TContext}.DeviceName"/>
-        [TypeConverter(typeof(TTLOut.NameConverter))]
+        [TypeConverter(typeof(DigitalOut.NameConverter))]
         [Description(DeviceFactoryStrings.DeviceNameDescription)]
         [Category(DeviceFactoryStrings.ConfigurationCategory)]
         public string DeviceName { get; set; }
@@ -35,7 +35,7 @@ namespace OpenEphys.AcquisitionBoard
         {
             return DeviceManager.GetDevice(DeviceName).SelectMany(deviceInfo =>
             {
-                var device = deviceInfo.GetDeviceContext(typeof(TTLOut));
+                var device = deviceInfo.GetDeviceContext(typeof(DigitalOut));
                 return source.Do(value => device.Write((uint)value));
             });
         }
