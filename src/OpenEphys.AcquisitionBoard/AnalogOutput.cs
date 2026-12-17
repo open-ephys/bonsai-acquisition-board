@@ -184,7 +184,9 @@ namespace OpenEphys.AcquisitionBoard
             var samples = new ushort[data.Length];
             for (int i = 0; i < samples.Length; i++)
             {
-                samples[i] = (ushort)(data[i] * divisionsPerVolt + AnalogOut.DacMidScale);
+                // NB: rounds and saturates at the rails, like the conversion of the Mat overload
+                var sample = Math.Round(data[i] * divisionsPerVolt + AnalogOut.DacMidScale);
+                samples[i] = (ushort)Math.Max(ushort.MinValue, Math.Min(ushort.MaxValue, sample));
             }
 
             return samples;
