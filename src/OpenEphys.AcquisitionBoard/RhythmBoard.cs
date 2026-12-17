@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using OpenEphys.Onix1;
 using Rhythm.Net;
 
@@ -20,6 +21,9 @@ namespace OpenEphys.AcquisitionBoard
         const uint RHYTHM_HUB_MANAGER = 0x01FE;
         const uint HUB_CLOCK_SEL = 0x2000;
         const uint HUB_CLOCK_BUSY = 0x2001;
+
+        // NB: the clock switch takes a few clock cycles; this only bounds a board that never clears the busy flag
+        static readonly TimeSpan HubClockTimeout = TimeSpan.FromSeconds(1);
 
         internal const int MAX_DATA_STREAMS = 16;
 
@@ -175,15 +179,21 @@ namespace OpenEphys.AcquisitionBoard
         /// Sets the per-channel sampling rate of the RHD2000 chips connected to the Rhythm FPGA.
         /// </summary>
         /// <param name="newSampleRate">The new per-channel sampling rate for RHD2000 chips connected to the Rhythm FPGA.</param>
+        /// <exception cref="InvalidOperationException">The board did not finish switching the clock in time.</exception>
         public void SetSampleRate(AmplifierSampleRate newSampleRate)
         {
             uint hubClockSel = GetHubClockSelect(newSampleRate);
             device.Context.WriteRegister(RHYTHM_HUB_MANAGER, HUB_CLOCK_SEL, hubClockSel);
-            uint hubClockBusy;
-            do
+            var timeout = Stopwatch.StartNew();
+            while (device.Context.ReadRegister(RHYTHM_HUB_MANAGER, HUB_CLOCK_BUSY) != 0)
             {
-                hubClockBusy = device.Context.ReadRegister(RHYTHM_HUB_MANAGER, HUB_CLOCK_BUSY);
-            } while (hubClockBusy != 0);
+                if (timeout.Elapsed > HubClockTimeout)
+                {
+                    throw new InvalidOperationException($"The acquisition board did not finish switching its sample " +
+                        $"clock to {newSampleRate} within {HubClockTimeout.TotalMilliseconds} ms. Power-cycle the " +
+                        $"board and try again.");
+                }
+            }
 
             sampleRate = newSampleRate;
         }
