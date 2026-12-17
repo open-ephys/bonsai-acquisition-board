@@ -264,6 +264,21 @@ namespace OpenEphys.AcquisitionBoard.Tests
             AssertAuxColumnsHoldOneCycle(firstSampleCount);
         }
 
+        // A cycle whose first input is the last sample of a buffer is completed in the first column of the next
+        // buffer, holding that input with the two that follow it
+        [Fact]
+        public void ReadHeadstageFrames_CycleSplitAcrossBuffers_IsCompletedInNextBuffer()
+        {
+            // NB: starting at sample count 2, the last sample of the first buffer (index 7, sample count 9) is aux input 1
+            var word = RhythmFrameBuilder.AuxWord(1, 0, 1);
+            var frames = Decode(Slots(Rhd2000ChipId.Rhd2132), HeadstagePort.AllConnected, 2 * BufferSize, firstSampleCount: 2);
+            var aux = ToArray(frames[1].AuxData);
+            for (int input = 0; input < 3; input++)
+            {
+                Assert.Equal(RhythmFrameBuilder.Code(word, BufferSize - 1 + input), aux[input, 0]);
+            }
+        }
+
         static void AssertAuxColumnsHoldOneCycle(uint firstSampleCount)
         {
             var chips = Slots(Rhd2000ChipId.Rhd2132);

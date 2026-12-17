@@ -160,6 +160,7 @@ namespace OpenEphys.AcquisitionBoard
                     }
                 }
                 ushort[,] auxBuffer = new ushort[totalAuxRows, auxBufferSize];
+                var auxCycle = new ushort[totalAuxRows];
                 ushort[,] amplifierBuffer = new ushort[totalAmplifierRows, amplifierBufferSize];
                 ulong[] clockBuffer = new ulong[amplifierBufferSize];
                 uint[] sampleCountBuffer = new uint[amplifierBufferSize];
@@ -182,7 +183,20 @@ namespace OpenEphys.AcquisitionBoard
                         {
                             for (int i = 0; i < totalAuxIndexes; i++)
                             {
-                                auxBuffer[i * RhythmDevice.AuxInputsPerChip + auxCmd, sampleIndex / RhythmDevice.AuxCommandCycle] = frameData[auxOffsets[i]];
+                                auxCycle[i * RhythmDevice.AuxInputsPerChip + auxCmd] = frameData[auxOffsets[i]];
+                            }
+
+                            // NB: the last aux input completes the command cycle. Every 4 consecutive samples hold
+                            // exactly one, so each column receives one complete cycle whatever sample count the buffer
+                            // starts at; a cycle begun in the previous buffer (or before a gap) is completed from the
+                            // values held in auxCycle
+                            if (auxCmd == RhythmDevice.AuxInputsPerChip - 1)
+                            {
+                                var column = sampleIndex / RhythmDevice.AuxCommandCycle;
+                                for (int row = 0; row < totalAuxRows; row++)
+                                {
+                                    auxBuffer[row, column] = auxCycle[row];
+                                }
                             }
                         }
                         for (int i = 0; i < totalAmplifierRows; i++)

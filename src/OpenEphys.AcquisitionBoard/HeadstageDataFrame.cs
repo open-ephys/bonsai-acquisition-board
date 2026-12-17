@@ -49,7 +49,9 @@ namespace OpenEphys.AcquisitionBoard
         /// Auxiliary samples are organized in a (3·C)xN matrix, where C is the number of selected chips: each
         /// chip contributes three rows, representing auxiliary inputs 1 to 3, and N columns represent sample
         /// index. Auxiliary inputs are sampled at one quarter of the amplifier sample rate, so N is one quarter
-        /// of the columns of <see cref="AmplifierData"/>. Each ADC sample is a 16-bit <see cref="ushort"/>. The
+        /// of the columns of <see cref="AmplifierData"/>. Column k holds one complete sampling cycle of the three
+        /// inputs, the one completed during amplifier samples 4k to 4k + 3; a cycle that started before this
+        /// frame is completed with the inputs read in the previous frame. Each ADC sample is a 16-bit <see cref="ushort"/>. The
         /// following equation can be used to convert a sample to volts:
         /// <code>
         /// Auxiliary Voltage (V) = 0.0000374 × ADC Sample
