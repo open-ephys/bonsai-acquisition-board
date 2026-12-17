@@ -22,6 +22,9 @@ namespace OpenEphys.AcquisitionBoard
         const uint HUB_CLOCK_BUSY = 0x2001;
 
         internal const int MAX_DATA_STREAMS = 16;
+
+        // NB: the DAC data stream that plays the values written to the analog output device
+        internal const int HostDacStream = MAX_DATA_STREAMS;
         AmplifierSampleRate sampleRate;
         int numDataStreams; // total number of data streams currently enabled
         bool[] dataStreamEnabled = new bool[MAX_DATA_STREAMS];
@@ -743,8 +746,8 @@ namespace OpenEphys.AcquisitionBoard
         }
 
         /// <summary>
-        /// Assigns a particular data stream (0-7) to an AD5662 DAC channel (0-7). Setting stream
-        /// to 8 selects DacManual1 value; setting stream to 9 selects DacManual2 value.
+        /// Assigns a data stream (0-15) to a DAC channel (0-7). Setting stream to
+        /// <see cref="HostDacStream"/> (16) selects the value of that channel written by <see cref="AnalogOutput"/>.
         /// </summary>
         /// <param name="dacChannel">The DAC channel to which the data stream will be assigned.</param>
         /// <param name="stream">The data stream to assign to the DAC channel.</param>

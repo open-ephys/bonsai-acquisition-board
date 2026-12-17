@@ -337,6 +337,7 @@ namespace OpenEphys.AcquisitionBoard
                     board.SetExternalFastSettleChannel((int)externalFastSettleInput);
                     board.SetContinuousRunMode(true);
                     EnableConnectedAmplifiers(board, chipIds);
+                    RouteDacsToAnalogOutput(board);
 
                     var deviceInfo = new RhythmDeviceInfo(device, DeviceType, chipIds, samplesPerBuffer);
                     return new CompositeDisposable(
@@ -505,6 +506,21 @@ namespace OpenEphys.AcquisitionBoard
             }
 
             return dataSources;
+        }
+
+        static void RouteDacsToAnalogOutput(RhythmBoard board)
+        {
+            // NB: every DAC plays the values written by AnalogOutput. A disabled DAC outputs 0 V whatever it selects
+            for (int dac = 0; dac < AnalogOut.ChannelCount; dac++)
+            {
+                board.SelectDacDataStream(dac, RhythmBoard.HostDacStream);
+                board.SelectDacDataChannel(dac, 0);
+                board.EnableDac(dac, true);
+            }
+
+            // NB: so that the values reach the outputs unfiltered (the DAC gain and noise suppression are already
+            // zero after RhythmBoard.Initialize)
+            board.EnableDacHighpassFilter(false);
         }
 
         static void SetCableDelays(RhythmBoard board, uint[] portDelays)

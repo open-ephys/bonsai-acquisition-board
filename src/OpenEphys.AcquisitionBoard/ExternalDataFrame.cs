@@ -36,7 +36,7 @@ namespace OpenEphys.AcquisitionBoard
         /// <see cref="ushort"/>. The analog front end differs between board models, so the following equations
         /// can be used to convert a sample to volts:
         /// <code>
-        /// Gen3: Voltage (V) = 5 – 0.00015258789 × ADC Sample
+        /// Gen3: Voltage (V) = 0.00015258789 × ADC Sample – 5
         /// Gen2: Voltage (V) = 0.00015258789 × ADC Sample – 5.4096
         /// </code>
         /// </remarks>

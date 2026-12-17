@@ -11,8 +11,14 @@ namespace OpenEphys.AcquisitionBoard
     /// Sends analog output data to the acquisition board's DAC outputs.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// This data IO operator must be linked to an appropriate configuration, such as a <see
     /// cref="ConfigureAnalogOutput"/>, using a shared <c>DeviceName</c>.
+    /// </para>
+    /// <para>
+    /// The analog outputs are driven during acquisition. Until this operator sends values, the output voltages
+    /// are undefined.
+    /// </para>
     /// </remarks>
     [Description("Sends analog output data to the acquisition board's DAC outputs.")]
     public class AnalogOutput : Sink<Mat>
@@ -46,10 +52,10 @@ namespace OpenEphys.AcquisitionBoard
         /// cref="AnalogIODataType.S16"/> or <see cref="Depth.F32"/> when <c>DataType</c> is set to
         /// <see cref="AnalogIODataType.Volts"/>.
         /// </remarks>
-        /// <param name="source">A sequence of 16xN sample matrices containing the analog data to write to
-        /// channels 0 to 15.</param>
-        /// <returns> A sequence of 16xN sample matrices containing the analog data that were written to
-        /// channels 0 to 15.</returns>
+        /// <param name="source">A sequence of 8xN single-channel sample matrices containing the analog data to
+        /// write to channels 0 to 7.</param>
+        /// <returns> A sequence of 8xN sample matrices containing the analog data that were written to
+        /// channels 0 to 7.</returns>
         public override IObservable<Mat> Process(IObservable<Mat> source)
         {
             var dataType = DataType;
@@ -61,13 +67,7 @@ namespace OpenEphys.AcquisitionBoard
                 var device = deviceInfo.GetDeviceContext(typeof(AnalogOut));
                 return source.Do(data =>
                 {
-                    if (dataType == AnalogIODataType.S16 && data.Depth != Depth.S16 ||
-                        dataType == AnalogIODataType.Volts && data.Depth != Depth.F32)
-                    {
-                        ThrowDataTypeException(data.Depth);
-                    }
-
-                    AssertChannelCount(data.Rows);
+                    ValidateInput(data, dataType);
                     if (bufferSize != data.Cols)
                     {
                         bufferSize = data.Cols;
@@ -97,17 +97,17 @@ namespace OpenEphys.AcquisitionBoard
         }
 
         /// <summary>
-        /// Send a 16-element array of values to update all enabled analog outputs.
+        /// Send an 8-element array of values to update all enabled analog outputs.
         /// </summary>
         /// <remarks>
         /// This overload should be used when <c>DataType</c> is set to <see
         /// cref="AnalogIODataType.S16"/> and values should be within -32,768 to 32,767, which
         /// correspond to -5.0 to 5.0 volts.
         /// </remarks>
-        /// <param name="source">A sequence of 16x1 element arrays each containing the analog data to write
-        /// to channels 0 to 15.</param>
-        /// <returns> A sequence of 16x1 element arrays each containing the analog data to write to channels 0
-        /// to 15.</returns>
+        /// <param name="source">A sequence of 8-element arrays each containing the analog data to write
+        /// to channels 0 to 7.</param>
+        /// <returns> A sequence of 8-element arrays each containing the analog data to write to channels 0
+        /// to 7.</returns>
         public IObservable<short[]> Process(IObservable<short[]> source)
         {
             if (DataType != AnalogIODataType.S16)
@@ -125,16 +125,16 @@ namespace OpenEphys.AcquisitionBoard
         }
 
         /// <summary>
-        /// Send a 16-element array of values to update all enabled analog outputs.
+        /// Send an 8-element array of values to update all enabled analog outputs.
         /// </summary>
         /// <remarks>
         /// This overload should be used when <c>DataType</c> is set to <see
         /// cref="AnalogIODataType.Volts"/> and values should be within -5.0 to 5.0 volts.
         /// </remarks>
-        /// <param name="source">A sequence of 16x1 element arrays each containing the analog data to write
-        /// to channels 0 to 15.</param>
-        /// <returns> A sequence of 16x1 element arrays each containing the analog data to write to channels 0
-        /// to 15.</returns>
+        /// <param name="source">A sequence of 8-element arrays each containing the analog data to write
+        /// to channels 0 to 7.</param>
+        /// <returns> A sequence of 8-element arrays each containing the analog data to write to channels 0
+        /// to 7.</returns>
         public IObservable<float[]> Process(IObservable<float[]> source)
         {
             if (DataType != AnalogIODataType.Volts)
@@ -188,6 +188,25 @@ namespace OpenEphys.AcquisitionBoard
             }
 
             return samples;
+        }
+
+        internal static void ValidateInput(Mat data, AnalogIODataType dataType)
+        {
+            if (dataType == AnalogIODataType.S16 && data.Depth != Depth.S16 ||
+                dataType == AnalogIODataType.Volts && data.Depth != Depth.F32)
+            {
+                ThrowDataTypeException(data.Depth);
+            }
+
+            // NB: rows are the analog outputs; a multi-channel matrix would interleave values of several outputs
+            if (data.Channels != 1)
+            {
+                throw new InvalidOperationException(
+                    $"The input matrix must have a single channel, but it has {data.Channels}. Use one row per analog output."
+                );
+            }
+
+            AssertChannelCount(data.Rows);
         }
 
         internal static void AssertChannelCount(int channels)

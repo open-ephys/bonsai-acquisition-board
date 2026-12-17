@@ -8,8 +8,14 @@ namespace OpenEphys.AcquisitionBoard
     /// Configures the analog output device of the acquisition board.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// This configuration operator can be linked to a data IO operator, such as <see cref="AnalogOutput"/>,
     /// using a shared <c>DeviceName</c>.
+    /// </para>
+    /// <para>
+    /// The analog outputs are driven during acquisition. Until an <see cref="AnalogOutput"/> operator sends
+    /// values, the output voltages are undefined.
+    /// </para>
     /// </remarks>
     [Description("Configures the analog output device of the acquisition board.")]
     public class ConfigureAnalogOutput : SingleDeviceFactory<AcquisitionBoardContextTask>
@@ -52,7 +58,7 @@ namespace OpenEphys.AcquisitionBoard
         public const uint NULLPARAM = 0;
 
         // constants
-        public const int ChannelCount = 16;
+        public const int ChannelCount = 8;
         public const ushort DacMidScale = 32768;
         public const double VoltsPerDivision = 5.0 / DacMidScale;
 

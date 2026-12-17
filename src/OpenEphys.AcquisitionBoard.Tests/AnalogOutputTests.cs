@@ -60,6 +60,46 @@ namespace OpenEphys.AcquisitionBoard.Tests
             Assert.Throws<InvalidOperationException>(() => AnalogOutput.AssertChannelCount(channels));
         }
 
+        // A matrix input is one single-channel row per analog output, of the depth matching the data type
+        [Theory]
+        [InlineData(AnalogIODataType.S16, Depth.S16, 1)]
+        [InlineData(AnalogIODataType.S16, Depth.S16, 32)]
+        [InlineData(AnalogIODataType.Volts, Depth.F32, 1)]
+        public void ValidateInput_EightSingleChannelRows_DoesNotThrow(AnalogIODataType dataType, Depth depth, int columns)
+        {
+            using var input = new Mat(8, columns, depth, 1);
+            AnalogOutput.ValidateInput(input, dataType);
+        }
+
+        [Theory]
+        [InlineData(7)]
+        [InlineData(9)]
+        [InlineData(16)]
+        public void ValidateInput_WrongRowCount_Throws(int rows)
+        {
+            using var input = new Mat(rows, 1, Depth.S16, 1);
+            Assert.Throws<InvalidOperationException>(() => AnalogOutput.ValidateInput(input, AnalogIODataType.S16));
+        }
+
+        [Theory]
+        [InlineData(2)]
+        [InlineData(4)]
+        public void ValidateInput_MultiChannelMatrix_Throws(int channels)
+        {
+            using var input = new Mat(8, 1, Depth.S16, channels);
+            Assert.Throws<InvalidOperationException>(() => AnalogOutput.ValidateInput(input, AnalogIODataType.S16));
+        }
+
+        [Theory]
+        [InlineData(AnalogIODataType.S16, Depth.F32)]
+        [InlineData(AnalogIODataType.S16, Depth.U16)]
+        [InlineData(AnalogIODataType.Volts, Depth.S16)]
+        public void ValidateInput_DepthNotMatchingDataType_Throws(AnalogIODataType dataType, Depth depth)
+        {
+            using var input = new Mat(8, 1, depth, 1);
+            Assert.Throws<InvalidOperationException>(() => AnalogOutput.ValidateInput(input, dataType));
+        }
+
         [Fact]
         public void ToDacSamples_Int16_IsOffsetBinary()
         {
