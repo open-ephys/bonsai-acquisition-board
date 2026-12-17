@@ -92,6 +92,10 @@ namespace OpenEphys.AcquisitionBoard
         /// <summary>
         /// Gets or sets the per-channel sampling rate of the headstages.
         /// </summary>
+        /// <remarks>
+        /// The acquisition board does not support <see cref="AmplifierSampleRate.SampleRate4000Hz"/> and
+        /// <see cref="AmplifierSampleRate.SampleRate8000Hz"/>: selecting either makes the workflow fail to start.
+        /// </remarks>
         [Category(ConfigurationCategory)]
         [Description("The per-channel sampling rate of the headstages.")]
         public AmplifierSampleRate SampleRate { get; set; } = AmplifierSampleRate.SampleRate30000Hz;
@@ -122,30 +126,34 @@ namespace OpenEphys.AcquisitionBoard
         /// Gets or sets the lower cutoff frequency of the amplifier on-chip analog filter in Hz.
         /// </summary>
         /// <remarks>
-        /// The amplifiers use the closest cutoff frequency that they can achieve.
+        /// The value must be between 0.1 and 500 Hz, and below <see cref="UpperBandwidth"/>; otherwise the
+        /// workflow fails to start. The amplifiers use the closest cutoff frequency that they can achieve.
         /// </remarks>
         [Category(ConfigurationCategory)]
         [Description("The lower cutoff frequency of the amplifier on-chip analog filter (Hz).")]
-        [Range(0.1, 500)]
+        [Range(RhythmDevice.MinLowerBandwidth, RhythmDevice.MaxLowerBandwidth)]
         public double LowerBandwidth { get; set; } = 1.0;
 
         /// <summary>
         /// Gets or sets the upper cutoff frequency of the amplifier on-chip analog filter in Hz.
         /// </summary>
         /// <remarks>
-        /// The amplifiers use the closest cutoff frequency that they can achieve.
+        /// The value must be between 100 and 20000 Hz, and above <see cref="LowerBandwidth"/>; otherwise the
+        /// workflow fails to start. The amplifiers use the closest cutoff frequency that they can achieve.
         /// </remarks>
         [Category(ConfigurationCategory)]
         [Description("The upper cutoff frequency of the amplifier on-chip analog filter (Hz).")]
-        [Range(100, 20000)]
+        [Range(RhythmDevice.MinUpperBandwidth, RhythmDevice.MaxUpperBandwidth)]
         public double UpperBandwidth { get; set; } = 7500.0;
 
         /// <summary>
         /// Gets or sets the cutoff frequency of the DSP offset removal filter in Hz.
         /// </summary>
         /// <remarks>
-        /// The available cutoff frequencies depend on the sample rate. The amplifiers use the closest one
-        /// to the requested value.
+        /// The available cutoff frequencies depend on the sample rate: fs × ln(2ⁿ / (2ⁿ − 1)) / 2π for n = 1 to
+        /// 15, where fs is the sample rate (e.g. 0.146 to 3310 Hz at 30 kHz). The amplifiers use the closest one
+        /// to the requested value. When <see cref="DspEnabled"/> is true, a value outside that range makes the
+        /// workflow fail to start; when it is false, this value is not used.
         /// </remarks>
         [Category(ConfigurationCategory)]
         [Description("The cutoff frequency of the DSP offset removal filter (Hz).")]
@@ -342,6 +350,24 @@ namespace OpenEphys.AcquisitionBoard
             var portDelays = new uint[4] { PortACableDelay, PortBCableDelay, PortCCableDelay, PortDCableDelay };
             var externalFastSettleEnabled = ExternalFastSettleEnabled;
             var externalFastSettleInput = ExternalFastSettleInput;
+            // NB: the amplifier filters are set here, so the configure action uses the values of this moment; it only
+            // uploads the command lists built from them. Invalid values fail now, before the board is opened
+            var sampleRate = SampleRate;
+            var chipRegisters = CreateChipRegisters(sampleRate);
+            var lowerBandwidth = LowerBandwidth;
+            var upperBandwidth = UpperBandwidth;
+            var dspCutoffFrequency = DspCutoffFrequency;
+            var dspEnabled = DspEnabled;
+            ValidateBandwidth(lowerBandwidth, upperBandwidth);
+            if (dspEnabled)
+            {
+                ValidateDspCutoff(RhythmBoard.GetSampleRate(sampleRate), dspCutoffFrequency);
+            }
+
+            chipRegisters.SetDspCutoffFreq(dspCutoffFrequency);
+            chipRegisters.SetLowerBandwidth(lowerBandwidth);
+            chipRegisters.SetUpperBandwidth(upperBandwidth);
+            chipRegisters.EnableDsp(dspEnabled);
             return source
                 .ConfigureAndLatchDevice((context, observer) =>
                 {
@@ -349,7 +375,7 @@ namespace OpenEphys.AcquisitionBoard
                     board = new RhythmBoard(device);
                     board.Initialize();
                     UploadCommonCommands(board);
-                    ChangeSampleRate(board);
+                    ChangeSampleRate(board, sampleRate, chipRegisters);
                     SetCableDelays(board, portDelays);
                     board.SetExternalFastSettleChannel((int)externalFastSettleInput);
                     board.SetContinuousRunMode(true);
@@ -406,26 +432,67 @@ namespace OpenEphys.AcquisitionBoard
                 () => VerifyChipIds(data, chipIds));
         }
 
-        void ChangeSampleRate(RhythmBoard board)
+        // Sets up an RHD2000 register object for a sample rate, which optimizes the MUX-related register settings
+        internal static Rhd2000Registers CreateChipRegisters(AmplifierSampleRate sampleRate)
         {
-            board.SetSampleRate(SampleRate);
+            var sampleRateHz = RhythmBoard.GetSampleRate(sampleRate);
+            if (sampleRateHz < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(SampleRate), sampleRate,
+                    $"The {nameof(SampleRate)} {sampleRate} is not supported by the acquisition board.");
+            }
 
-            // Set up an RHD2000 register object using this sample rate to
-            // optimize MUX-related register settings.
-            var sampleRate = board.GetSampleRate();
-            Rhd2000Registers chipRegisters = new Rhd2000Registers(sampleRate);
+            return new Rhd2000Registers(sampleRateHz);
+        }
+
+        internal static void ValidateBandwidth(double lowerBandwidth, double upperBandwidth)
+        {
+            // NB: written as "not within" so that NaN is rejected too
+            if (!(lowerBandwidth >= RhythmDevice.MinLowerBandwidth && lowerBandwidth <= RhythmDevice.MaxLowerBandwidth))
+            {
+                throw new ArgumentOutOfRangeException(nameof(LowerBandwidth), lowerBandwidth,
+                    $"The {nameof(LowerBandwidth)} must be between {RhythmDevice.MinLowerBandwidth} and {RhythmDevice.MaxLowerBandwidth} Hz.");
+            }
+
+            if (!(upperBandwidth >= RhythmDevice.MinUpperBandwidth && upperBandwidth <= RhythmDevice.MaxUpperBandwidth))
+            {
+                throw new ArgumentOutOfRangeException(nameof(UpperBandwidth), upperBandwidth,
+                    $"The {nameof(UpperBandwidth)} must be between {RhythmDevice.MinUpperBandwidth} and {RhythmDevice.MaxUpperBandwidth} Hz.");
+            }
+
+            if (lowerBandwidth >= upperBandwidth)
+            {
+                throw new InvalidOperationException(
+                    $"The {nameof(LowerBandwidth)} ({lowerBandwidth} Hz) must be below the {nameof(UpperBandwidth)} ({upperBandwidth} Hz).");
+            }
+        }
+
+        // NB: the DSP filter has 15 cutoff frequencies, fs * ln(2^n / (2^n - 1)) / (2 * pi) for n = 1 to 15 (RHD2000
+        // datasheet), from which the amplifiers use the closest to the requested one
+        internal static void ValidateDspCutoff(double sampleRate, double dspCutoffFrequency)
+        {
+            var maxCutoff = GetDspCutoff(sampleRate, 1);
+            var minCutoff = GetDspCutoff(sampleRate, 15);
+            // NB: written as "not within" so that NaN is rejected too
+            if (!(dspCutoffFrequency >= minCutoff && dspCutoffFrequency <= maxCutoff))
+            {
+                throw new ArgumentOutOfRangeException(nameof(DspCutoffFrequency), dspCutoffFrequency,
+                    $"The {nameof(DspCutoffFrequency)} must be between {minCutoff:G4} and {maxCutoff:G4} Hz at a sample rate of {sampleRate} Hz.");
+            }
+
+            static double GetDspCutoff(double sampleRate, int n) => sampleRate * Math.Log(Math.Pow(2, n) / (Math.Pow(2, n) - 1)) / (2 * Math.PI);
+        }
+
+        static void ChangeSampleRate(RhythmBoard board, AmplifierSampleRate sampleRate, Rhd2000Registers chipRegisters)
+        {
+            board.SetSampleRate(sampleRate);
+
             var commandList = new List<int>();
 
             // For the AuxCmd3 slot, three command sequences are created, one per RAM bank. All of them
-            // configure and read back the RHD2000 chip registers. The sequence in bank 0 also runs ADC
-            // calibration, and the one in bank 2 also enables amplifier fast settle.
-
-            // Before generating register configuration command sequences, set amplifier
-            // bandwidth parameters.
-            chipRegisters.SetDspCutoffFreq(DspCutoffFrequency);
-            chipRegisters.SetLowerBandwidth(LowerBandwidth);
-            chipRegisters.SetUpperBandwidth(UpperBandwidth);
-            chipRegisters.EnableDsp(DspEnabled);
+            // configure and read back the RHD2000 chip registers, using the amplifier bandwidth parameters
+            // set in Process. The sequence in bank 0 also runs ADC calibration, and the one in bank 2 also
+            // enables amplifier fast settle.
 
             // Upload version with ADC calibration to AuxCmd3 RAM Bank 0.
             var sequenceLength = chipRegisters.CreateCommandListRegisterConfig(commandList, true);
@@ -686,6 +753,12 @@ namespace OpenEphys.AcquisitionBoard
         public const int WordsPerStream = ResultsPerStream + 1; // each enabled stream adds one filler word
         public const int AuxInputsPerChip = 3; // AuxIn1-3, sampled through AuxCmd2
         public const int AuxCommandCycle = 4; // AuxCmd2 sequence: AuxIn1-3, then one phase that is not used
+
+        // amplifier bandwidth ranges (RHD2000 datasheet)
+        public const double MinLowerBandwidth = 0.1;
+        public const double MaxLowerBandwidth = 500;
+        public const double MinUpperBandwidth = 100;
+        public const double MaxUpperBandwidth = 20000;
 
         internal class NameConverter : DeviceNameConverter
         {
