@@ -33,6 +33,40 @@ namespace OpenEphys.AcquisitionBoard.Tests
             Assert.Equal(expected, ConfigureRhythmDevice.GetClockDivideFactor(ratio));
         }
 
+        // The board only divides by even numbers: an odd ratio above 1 is rounded down to the even ratio below it
+        [Theory]
+        [InlineData(3u, 1u)]
+        [InlineData(5u, 2u)]
+        [InlineData(11u, 5u)]
+        [InlineData(65535u, 32767u)]
+        public void GetClockDivideFactor_OddRatio_RoundsDown(uint ratio, uint expected)
+        {
+            Assert.Equal(expected, ConfigureRhythmDevice.GetClockDivideFactor(ratio));
+        }
+
+        // Ratios outside 1-65535 are rejected when they are applied
+        [Theory]
+        [InlineData(0u)]
+        [InlineData(65536u)]
+        [InlineData(uint.MaxValue)]
+        public void GetClockDivideFactor_OutOfRange_Throws(uint ratio)
+        {
+            Assert.Throws<System.InvalidOperationException>(() => ConfigureRhythmDevice.GetClockDivideFactor(ratio));
+        }
+
+        // The property keeps the ratio as set, whether or not it is valid (validation happens when applied)
+        [Theory]
+        [InlineData(0u)]
+        [InlineData(4u)]
+        [InlineData(7u)]
+        [InlineData(65534u)]
+        public void ClockDivider_Set_IsReturnedUnchanged(uint value)
+        {
+            var board = new ConfigureAcquisitionBoardGen2();
+            board.Rhythm.ClockDivider = value;
+            Assert.Equal(value, board.Rhythm.ClockDivider);
+        }
+
         // Loading a workflow never throws: out-of-range values are rejected when applied, not in the setter
         [Theory]
         [InlineData(0u)]

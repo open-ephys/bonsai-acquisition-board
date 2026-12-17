@@ -39,7 +39,7 @@ namespace OpenEphys.AcquisitionBoard
         static readonly TimeSpan PreAcquisitionTimeout = TimeSpan.FromSeconds(1);
 
         readonly BehaviorSubject<bool> boardLed = new(true);
-        readonly BehaviorSubject<uint> clockDivider = new(0);
+        readonly BehaviorSubject<uint> clockDivider = new(1);
         int bufferSize = 32;
 
         /// <summary>
@@ -74,25 +74,17 @@ namespace OpenEphys.AcquisitionBoard
         /// Gets or sets the clock divider for the sample clock output of the acquisition board.
         /// </summary>
         /// <remarks>
-        /// A value of 1 outputs the sample clock without division, a value of 2 divides it by 2, and so on.
+        /// A value of 1 outputs the sample clock without division, and an even value divides it by that value. The
+        /// board can only divide by even numbers, so an odd value above 1 is rounded down to the even number below
+        /// it (e.g. 5 divides by 4).
         /// </remarks>
         [Category(AcquisitionCategory)]
-        [Description("The clock divider for the sample clock output of the acquisition board.")]
+        [Description("The clock divider for the sample clock output of the acquisition board (odd values above 1 are rounded down).")]
         [Range(1, 65535)]
         public uint ClockDivider
         {
-            get
-            {
-                return clockDivider.Value + 1;
-            }
-            set
-            {
-                if (value < 1 || value > 65535)
-                {
-                    throw new ArgumentOutOfRangeException(nameof(ClockDivider), value, $"{nameof(ClockDivider)} must be between 1 and 65535.");
-                }
-                clockDivider.OnNext(GetClockDivideFactor(value));
-            }
+            get => clockDivider.Value;
+            set => clockDivider.OnNext(value);
         }
 
         /// <summary>
@@ -301,10 +293,27 @@ namespace OpenEphys.AcquisitionBoard
         [Range(0, 15)]
         public uint PortDCableDelay { get; set; } = 0;
 
+        internal const uint MaxClockDivider = 65535;
+
         /// <summary>
         /// Gets the value of the clock divider register for a <see cref="ClockDivider"/> value.
         /// </summary>
-        internal static uint GetClockDivideFactor(uint clockDivider) => clockDivider - 1;
+        /// <remarks>
+        /// The board passes the sample clock through when the register is 0, and divides it by twice the register
+        /// value otherwise, so only 1 and even ratios can be produced. An odd ratio above 1 is silently rounded down
+        /// to the even ratio below it (the integer division does it), as the C++ plugin does.
+        /// </remarks>
+        internal static uint GetClockDivideFactor(uint clockDivider)
+        {
+            if (clockDivider == 0 || clockDivider > MaxClockDivider)
+            {
+                throw new InvalidOperationException(
+                    $"Invalid {nameof(ClockDivider)} value {clockDivider}: it must be between 1 and {MaxClockDivider}.");
+            }
+
+            // NB: odd ratios above 1 are rounded down (5 / 2 = 2, i.e. divide by 4)
+            return clockDivider == 1 ? 0 : clockDivider / 2;
+        }
 
         /// <summary>
         /// Configures the Rhythm device.
@@ -343,7 +352,7 @@ namespace OpenEphys.AcquisitionBoard
                     return new CompositeDisposable(
                         DeviceManager.RegisterDevice(deviceName, deviceInfo),
                         boardLed.SubscribeSafe(observer, value => board.SetBoardLeds(value)),
-                        clockDivider.SubscribeSafe(observer, value => board.SetClockDivider(value)));
+                        clockDivider.SubscribeSafe(observer, value => board.SetClockDivider(GetClockDivideFactor(value))));
                 }).ConfigurePreAcquisition(deviceAddress, DeviceType, PreAcquisitionTimeout,
                 frames => ReadChipIds(frames.Select(frame => (frame.Clock, frame.Data)), chipIds),
                 context =>
