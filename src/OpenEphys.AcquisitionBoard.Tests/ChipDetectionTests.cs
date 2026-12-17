@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reactive.Linq;
 using OpenEphys.Onix1;
-using Rhythm.Net;
 using Xunit;
 
 namespace OpenEphys.AcquisitionBoard.Tests

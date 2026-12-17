@@ -39,7 +39,7 @@ namespace OpenEphys.AcquisitionBoard.Tests
         {
             Assert.Equal((major, minor, patch), AcquisitionBoardContextTask.GetSemverComponents(register));
         }
-    
+
         // Only gateware 2.x.x is accepted, release tags included
         [Theory]
         [InlineData(0x00020000u)]
