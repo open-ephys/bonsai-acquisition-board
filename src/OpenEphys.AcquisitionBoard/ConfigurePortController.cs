@@ -65,13 +65,8 @@ namespace OpenEphys.AcquisitionBoard
                         $"the configuration node matches the connected board model.");
                 }
 
-                var version = GetGatewareVersion(context, deviceAddress);
-                if (version < new Version(2, 0, 0))
-                {
-                    throw new InvalidOperationException($"The connected acquisition board has gateware version {version}, which is not supported. " +
-                        "Please update the board gateware to version 2.0.0 or later.");
-                }
-                GatewareVersion = CreateGatewareVersionString(version);
+                // NB: the gateware version is checked when the context is created (AcquisitionBoardContextTask)
+                GatewareVersion = CreateGatewareVersionString(GetGatewareVersion(context, deviceAddress));
 
                 uint enableI2c = 0;
                 for (int i = 0; i < portI2CEnabled.Length; i++)

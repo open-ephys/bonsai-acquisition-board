@@ -30,7 +30,7 @@ namespace OpenEphys.AcquisitionBoard.Tests
             Assert.Equal(expected, ConfigurePortController.CreateGatewareVersionString(ConfigurePortController.ParseGatewareVersion(register)));
         }
 
-        // The context checks the same layout on hub 0 (AcquisitionBoardContextTask: major version 2 required)
+        // The context reads the same register as the firmware version of hub 0
         [Theory]
         [InlineData(0x00020103u, 2, 1, 3)]
         [InlineData(0x81020103u, 2, 1, 3)]
@@ -38,6 +38,41 @@ namespace OpenEphys.AcquisitionBoard.Tests
         public void GetSemverComponents_SplitsVersionFields(uint register, byte major, byte minor, byte patch)
         {
             Assert.Equal((major, minor, patch), AcquisitionBoardContextTask.GetSemverComponents(register));
+        }
+    
+        // Only gateware 2.x.x is accepted, release tags included
+        [Theory]
+        [InlineData(0x00020000u)]
+        [InlineData(0x00020103u)]
+        [InlineData(0x81020103u)]
+        [InlineData(0x0002FFFFu)]
+        public void ValidateGatewareVersion_Major2_IsAccepted(uint register)
+        {
+            AcquisitionBoardContextTask.ValidateGatewareVersion(register);
+        }
+
+        // Older gateware asks for a gateware update and names the board's version
+        [Theory]
+        [InlineData(0x00000200u, "0.2.0")]
+        [InlineData(0x00010500u, "1.5.0")]
+        [InlineData(0x81010501u, "1.5.1-rc1")]
+        public void ValidateGatewareVersion_Older_AsksForGatewareUpdate(uint register, string version)
+        {
+            var error = Assert.Throws<NotSupportedException>(() => AcquisitionBoardContextTask.ValidateGatewareVersion(register));
+            Assert.Contains("gateware update", error.Message);
+            Assert.Contains(version, error.Message);
+        }
+
+        // Newer gateware asks for a library update, not a gateware update
+        [Theory]
+        [InlineData(0x00030000u, "3.0.0")]
+        [InlineData(0x00FF0000u, "255.0.0")]
+        public void ValidateGatewareVersion_Newer_AsksForLibraryUpdate(uint register, string version)
+        {
+            var error = Assert.Throws<NotSupportedException>(() => AcquisitionBoardContextTask.ValidateGatewareVersion(register));
+            Assert.Contains("update the OpenEphys.AcquisitionBoard package", error.Message);
+            Assert.DoesNotContain("gateware update", error.Message);
+            Assert.Contains(version, error.Message);
         }
     }
 }

@@ -37,19 +37,36 @@ namespace OpenEphys.AcquisitionBoard
         {
             try
             {
-                var (major, _, _) = GetSemverComponents(GetHub(0).FirmwareVersion);
-                if (major != 2)
-                {
-                    throw new NotSupportedException("This library requires version 2.x.x of the Acquisition Board Gateware. "
-                        + "Please perform a gateware update to use this library. Instructions can be found at "
-                        + "https://open-ephys.github.io/acq-board-docs/User-Manual/Gateware-Update.html");
-                }
+                ValidateGatewareVersion(GetHub(0).FirmwareVersion);
             }
             catch
             {
                 Dispose();
                 throw;
             }
+        }
+
+        internal const byte SupportedGatewareMajor = 2;
+
+        // NB: the firmware version of hub 0 is the gateware version (register 2 of its information device)
+        internal static void ValidateGatewareVersion(uint firmwareVersion)
+        {
+            var (major, _, _) = GetSemverComponents(firmwareVersion);
+            if (major == SupportedGatewareMajor)
+            {
+                return;
+            }
+
+            var version = ConfigurePortController.CreateGatewareVersionString(ConfigurePortController.ParseGatewareVersion(firmwareVersion));
+            if (major < SupportedGatewareMajor)
+            {
+                throw new NotSupportedException($"This library requires version {SupportedGatewareMajor}.x.x of the Acquisition Board " +
+                    $"gateware, but the board has version {version}. Please perform a gateware update to use this library. " +
+                    "Instructions can be found at https://open-ephys.github.io/acq-board-docs/User-Manual/Gateware-Update.html");
+            }
+
+            throw new NotSupportedException($"This library supports version {SupportedGatewareMajor}.x.x of the Acquisition Board " +
+                $"gateware, but the board has the newer version {version}. Please update the OpenEphys.AcquisitionBoard package.");
         }
 
         internal static (byte major, byte minor, byte patch) GetSemverComponents(uint version)
