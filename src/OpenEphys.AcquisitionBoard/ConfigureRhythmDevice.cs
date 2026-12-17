@@ -189,7 +189,8 @@ namespace OpenEphys.AcquisitionBoard
         /// Gets or sets the chip identifier connected to port A2.
         /// </summary>
         /// <remarks>
-        /// Use <see langword="null"/> when no chip is connected to port A2.
+        /// Use <see langword="null"/> when no chip is connected to port A2. It must be <see langword="null"/> when
+        /// port A is in MISO + I2C mode (<see cref="ConfigureAcquisitionBoardGen3.PortAI2CEnabled"/>).
         /// </remarks>
         [Category(PortsCategory)]
         [Description("The chip connected to port A2.")]
@@ -218,7 +219,8 @@ namespace OpenEphys.AcquisitionBoard
         /// Gets or sets the chip identifier connected to port B2.
         /// </summary>
         /// <remarks>
-        /// Use <see langword="null"/> when no chip is connected to port B2.
+        /// Use <see langword="null"/> when no chip is connected to port B2. It must be <see langword="null"/> when
+        /// port B is in MISO + I2C mode (<see cref="ConfigureAcquisitionBoardGen3.PortBI2CEnabled"/>).
         /// </remarks>
         [Category(PortsCategory)]
         [Description("The chip connected to port B2.")]
@@ -247,7 +249,8 @@ namespace OpenEphys.AcquisitionBoard
         /// Gets or sets the chip identifier connected to port C2.
         /// </summary>
         /// <remarks>
-        /// Use <see langword="null"/> when no chip is connected to port C2.
+        /// Use <see langword="null"/> when no chip is connected to port C2. It must be <see langword="null"/> when
+        /// port C is in MISO + I2C mode (<see cref="ConfigureAcquisitionBoardGen3.PortCI2CEnabled"/>).
         /// </remarks>
         [Category(PortsCategory)]
         [Description("The chip connected to port C2.")]
@@ -276,7 +279,8 @@ namespace OpenEphys.AcquisitionBoard
         /// Gets or sets the chip identifier connected to port D2.
         /// </summary>
         /// <remarks>
-        /// Use <see langword="null"/> when no chip is connected to port D2.
+        /// Use <see langword="null"/> when no chip is connected to port D2. It must be <see langword="null"/> when
+        /// port D is in MISO + I2C mode (<see cref="ConfigureAcquisitionBoardGen3.PortDI2CEnabled"/>).
         /// </remarks>
         [Category(PortsCategory)]
         [Description("The chip connected to port D2.")]

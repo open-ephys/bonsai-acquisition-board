@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using OpenEphys.Onix1;
 
@@ -118,7 +119,9 @@ namespace OpenEphys.AcquisitionBoard
         /// <remarks>
         /// If true, port A is in MISO + I2C mode, which allows a single acquisition chip and I2C devices
         /// such as <see cref="Bno055A"/>. If false (default), port A is in dual MISO mode, which allows two
-        /// acquisition chips but disables all I2C devices on the port.
+        /// acquisition chips but disables all I2C devices on the port. In MISO + I2C mode the second chip slot of the
+        /// port (e.g. <see cref="ConfigureRhythmDevice.PortA2Chip"/> for port A) must be empty, otherwise the
+        /// workflow fails to start.
         /// </remarks>
         [Description("Specifies whether port A is in MISO + I2C mode (true) or dual MISO mode (false).")]
         [Category(ConfigurationCategory)]
@@ -134,7 +137,9 @@ namespace OpenEphys.AcquisitionBoard
         /// <remarks>
         /// If true, port B is in MISO + I2C mode, which allows a single acquisition chip and I2C devices
         /// such as <see cref="Bno055B"/>. If false (default), port B is in dual MISO mode, which allows two
-        /// acquisition chips but disables all I2C devices on the port.
+        /// acquisition chips but disables all I2C devices on the port. In MISO + I2C mode the second chip slot of the
+        /// port (e.g. <see cref="ConfigureRhythmDevice.PortA2Chip"/> for port A) must be empty, otherwise the
+        /// workflow fails to start.
         /// </remarks>
         [Description("Specifies whether port B is in MISO + I2C mode (true) or dual MISO mode (false).")]
         [Category(ConfigurationCategory)]
@@ -150,7 +155,9 @@ namespace OpenEphys.AcquisitionBoard
         /// <remarks>
         /// If true, port C is in MISO + I2C mode, which allows a single acquisition chip and I2C devices
         /// such as <see cref="Bno055C"/>. If false (default), port C is in dual MISO mode, which allows two
-        /// acquisition chips but disables all I2C devices on the port.
+        /// acquisition chips but disables all I2C devices on the port. In MISO + I2C mode the second chip slot of the
+        /// port (e.g. <see cref="ConfigureRhythmDevice.PortA2Chip"/> for port A) must be empty, otherwise the
+        /// workflow fails to start.
         /// </remarks>
         [Description("Specifies whether port C is in MISO + I2C mode (true) or dual MISO mode (false).")]
         [Category(ConfigurationCategory)]
@@ -166,7 +173,9 @@ namespace OpenEphys.AcquisitionBoard
         /// <remarks>
         /// If true, port D is in MISO + I2C mode, which allows a single acquisition chip and I2C devices
         /// such as <see cref="Bno055D"/>. If false (default), port D is in dual MISO mode, which allows two
-        /// acquisition chips but disables all I2C devices on the port.
+        /// acquisition chips but disables all I2C devices on the port. In MISO + I2C mode the second chip slot of the
+        /// port (e.g. <see cref="ConfigureRhythmDevice.PortA2Chip"/> for port A) must be empty, otherwise the
+        /// workflow fails to start.
         /// </remarks>
         [Description("Specifies whether port D is in MISO + I2C mode (true) or dual MISO mode (false).")]
         [Category(ConfigurationCategory)]
@@ -208,6 +217,34 @@ namespace OpenEphys.AcquisitionBoard
             if (PortBI2CEnabled) yield return Bno055B;
             if (PortCI2CEnabled) yield return Bno055C;
             if (PortDI2CEnabled) yield return Bno055D;
+        }
+
+        private protected override void PrepareDevices()
+        {
+            // NB: in MISO + I2C mode the second MISO line carries I2C, so a slot-2 chip cannot be read; caught here,
+            // when the workflow starts and before the board is opened, rather than by the chip ID check
+            ValidateSlot2Chips(
+                new[] { PortAI2CEnabled, PortBI2CEnabled, PortCI2CEnabled, PortDI2CEnabled },
+                new[] { Rhythm.PortA2Chip, Rhythm.PortB2Chip, Rhythm.PortC2Chip, Rhythm.PortD2Chip });
+        }
+
+        internal static void ValidateSlot2Chips(bool[] portI2CEnabled, Rhd2000ChipId?[] slot2Chips)
+        {
+            var conflicts = new List<string>();
+            for (int i = 0; i < portI2CEnabled.Length; i++)
+            {
+                if (portI2CEnabled[i] && slot2Chips[i].HasValue)
+                {
+                    var port = (char)('A' + i);
+                    conflicts.Add($"port {port} is in MISO + I2C mode, so it can only hold one chip, but " +
+                        $"Port{port}2Chip is set to {slot2Chips[i].Value}: clear Port{port}2Chip or set Port{port}I2CEnabled to false");
+                }
+            }
+
+            if (conflicts.Count > 0)
+            {
+                throw new InvalidOperationException($"Invalid headstage port configuration: {string.Join("; ", conflicts)}.");
+            }
         }
     }
 }
