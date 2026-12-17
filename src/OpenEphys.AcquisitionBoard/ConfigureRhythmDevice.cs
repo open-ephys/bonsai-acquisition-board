@@ -21,8 +21,10 @@ namespace OpenEphys.AcquisitionBoard
     /// synchronously with the amplifier data.
     /// </para>
     /// <para>
-    /// During configuration, the connected amplifier chips are detected and the optimal cable delay for each
-    /// port is computed automatically, after which an ADC calibration is performed on all chips.
+    /// The amplifier chip on each headstage port slot (e.g. <see cref="PortA1Chip"/>) and the cable delay of each
+    /// port (e.g. <see cref="PortACableDelay"/>) are declared in the properties of this operator. When acquisition
+    /// starts, the chip ID of every declared chip is checked against the chip actually connected, and an ADC
+    /// calibration is performed on all chips. A mismatch stops acquisition with an error.
     /// </para>
     /// <para>
     /// This configuration operator can be linked to data IO operators, such as <see cref="HeadstageData"/>
@@ -166,11 +168,13 @@ namespace OpenEphys.AcquisitionBoard
         /// <remarks>
         /// This property determines the number of samples that are buffered for each channel before data is
         /// propagated. Auxiliary inputs are sampled at one quarter of the sample rate, so the buffer size is always
-        /// a multiple of 4. If a value that is not a multiple of 4 is set, it is rounded up to the next multiple
-        /// of 4.
+        /// a multiple of 4, and at least 4. If a value that is not a multiple of 4 is set, it is rounded up to the
+        /// next multiple of 4. A value below 4 makes the data operators linked to this device fail when acquisition
+        /// starts.
         /// </remarks>
         [Description("The number of samples that are buffered for each channel before data is propagated.")]
         [Category(ConfigurationCategory)]
+        [Range(4, int.MaxValue)]
         public int BufferSize
         {
             get => bufferSize;

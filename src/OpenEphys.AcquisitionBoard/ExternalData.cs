@@ -54,6 +54,8 @@ namespace OpenEphys.AcquisitionBoard
         {
             return Observable.Create<ExternalDataFrame>(observer =>
             {
+                HeadstageData.ValidateBufferSize(bufferSize);
+
                 int activeStreams = 0;
                 foreach (var chipId in chipIds)
                 {

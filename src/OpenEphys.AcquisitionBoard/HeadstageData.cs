@@ -35,8 +35,10 @@ namespace OpenEphys.AcquisitionBoard
         /// cref="HeadstagePort.A1"/> and <see cref="HeadstagePort.A2"/>) when in dual MISO mode, or a
         /// single one when in MISO + I2C mode. Multiple ports can be combined, in which case the channels of
         /// all selected chips are concatenated in port order. If <see cref="HeadstagePort.AllConnected"/> is
-        /// selected, data is acquired from every chip detected during configuration. Selecting a port with
-        /// no detected chip will result in an error.
+        /// selected, data is acquired from every chip declared on the Rhythm device (e.g.
+        /// <see cref="ConfigureRhythmDevice.PortA1Chip"/>). Selecting a port with no declared chip, or selecting no
+        /// channel at all (<see cref="HeadstagePort.None"/>, or <see cref="HeadstagePort.AllConnected"/> with no
+        /// declared chip), results in an error when acquisition starts.
         /// </remarks>
         [Description("The headstage port or ports to acquire data from.")]
         [Category(DeviceFactoryStrings.ConfigurationCategory)]
@@ -72,6 +74,8 @@ namespace OpenEphys.AcquisitionBoard
             var auxBufferSize = bufferSize / RhythmDevice.AuxCommandCycle;
             return Observable.Create<HeadstageDataFrame>(observer =>
             {
+                ValidateBufferSize(bufferSize);
+
                 // Parse for AllConnected
                 HeadstagePort effectivePort = selectedPort;
                 if (selectedPort.HasFlag(HeadstagePort.AllConnected))
@@ -114,6 +118,15 @@ namespace OpenEphys.AcquisitionBoard
                         totalAmplifierRows += GetNumChannelsPerChip(chipId.Value);
                     }
                 }
+
+                if (totalAmplifierRows == 0)
+                {
+                    throw new InvalidOperationException(selectedPort == HeadstagePort.None
+                        ? $"{nameof(HeadstageData)}.{nameof(Port)} selects no headstage port: select at least one port, or {nameof(HeadstagePort.AllConnected)}."
+                        : $"No amplifier chip is declared on the Rhythm device ({nameof(ConfigureRhythmDevice)}.PortA1Chip to PortD2Chip), " +
+                          $"so {nameof(HeadstageData)} has no channel to acquire.");
+                }
+
                 int[] auxOffsets = new int[totalAuxIndexes];
                 int[] amplifierOffsets = new int[totalAmplifierRows];
                 int currentStream = 0;
@@ -207,6 +220,16 @@ namespace OpenEphys.AcquisitionBoard
             if (magic != RhythmDevice.MAGIC_NUMBER)
             {
                 throw new InvalidOperationException("Invalid Rhythm data frame.");
+            }
+        }
+
+        // NB: shared with ExternalData, which buffers the same frames
+        internal static void ValidateBufferSize(int bufferSize)
+        {
+            if (bufferSize < RhythmDevice.AuxCommandCycle)
+            {
+                throw new ArgumentOutOfRangeException(nameof(bufferSize), bufferSize,
+                    $"The {nameof(ConfigureRhythmDevice.BufferSize)} of the Rhythm device must be at least {RhythmDevice.AuxCommandCycle}.");
             }
         }
 

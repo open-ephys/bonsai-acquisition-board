@@ -165,6 +165,41 @@ namespace OpenEphys.AcquisitionBoard.Tests
             Assert.Throws<InvalidOperationException>(() => Decode(Slots(Rhd2000ChipId.Rhd2132), HeadstagePort.None, BufferSize));
         }
 
+        // The error for HeadstagePort.None names the property to change
+        [Fact]
+        public void ReadHeadstageFrames_NoPortSelected_MessageNamesPort()
+        {
+            var error = Assert.Throws<InvalidOperationException>(() => Decode(Slots(Rhd2000ChipId.Rhd2132), HeadstagePort.None, BufferSize));
+            Assert.Contains("HeadstageData.Port", error.Message);
+        }
+
+        // AllConnected with no chip declared on any port leaves no channel either: a clear error, not an OpenCV one
+        [Fact]
+        public void ReadHeadstageFrames_AllConnectedWithoutChips_ThrowsInvalidOperation()
+        {
+            var error = Assert.Throws<InvalidOperationException>(() => Decode(Slots(), HeadstagePort.AllConnected, BufferSize));
+            Assert.Contains("No amplifier chip is declared", error.Message);
+        }
+
+        // The smallest buffer holds one auxiliary command cycle (4 samples)
+        [Fact]
+        public void ReadHeadstageFrames_BufferSizeFour_Works()
+        {
+            var frames = Decode(Slots(Rhd2000ChipId.Rhd2132), HeadstagePort.AllConnected, 8, bufferSize: 4);
+            Assert.Equal(2, frames.Length);
+            Assert.Equal(4, frames[0].AmplifierData.Cols);
+            Assert.Equal(1, frames[0].AuxData.Cols);
+        }
+
+        // The buffer size error names the property to change
+        [Fact]
+        public void ReadHeadstageFrames_BufferSizeNotPositive_MessageNamesBufferSize()
+        {
+            var source = HeadstageData.ReadHeadstageFrames(RhythmFrameBuilder.ToFrames(CreateFrames(1, 4)), Slots(Rhd2000ChipId.Rhd2132), 0, HeadstagePort.AllConnected);
+            var error = Assert.Throws<ArgumentOutOfRangeException>(() => Collect(source));
+            Assert.Contains("BufferSize", error.Message);
+        }
+
         // AllConnected selects every configured chip, together with any other selected port
         [Fact]
         public void ReadHeadstageFrames_AllConnected_SelectsEveryConfiguredChip()

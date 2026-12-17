@@ -101,5 +101,14 @@ namespace OpenEphys.AcquisitionBoard.Tests
             var source = ExternalData.ReadExternalFrames(RhythmFrameBuilder.ToFrames(CreateFrames(1, 4)), Slots(Rhd2000ChipId.Rhd2132), bufferSize);
             Assert.Throws<ArgumentOutOfRangeException>(() => Collect(source));
         }
+
+        // The smallest buffer holds one auxiliary command cycle (4 samples)
+        [Fact]
+        public void ReadExternalFrames_BufferSizeFour_Works()
+        {
+            var frames = Decode(Slots(Rhd2000ChipId.Rhd2132), 8, bufferSize: 4);
+            Assert.Equal(2, frames.Length);
+            Assert.Equal(4, frames[0].AnalogData.Cols);
+        }
     }
 }
