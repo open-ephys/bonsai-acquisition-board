@@ -52,12 +52,12 @@ namespace OpenEphys.AcquisitionBoard.Tests
             Assert.Equal(RhythmBoard.MAX_DATA_STREAMS, sources.Count);
         }
 
-        // The streams the decoders expect for the same chips: HeadstageData.GetStreamsPerChip
+        // The streams the decoders expect for the same chips: RhythmHelper.GetStreamsPerChip
         [Theory]
         [MemberData(nameof(Configurations))]
         public void GetStreamDataSources_CountMatchesDecoders(Rhd2000ChipId?[] chips, BoardDataSource[] expected)
         {
-            var decoderStreams = chips.Where(chip => chip.HasValue).Sum(chip => HeadstageData.GetStreamsPerChip(chip.Value));
+            var decoderStreams = chips.Where(chip => chip.HasValue).Sum(chip => RhythmHelper.GetStreamsPerChip(chip.Value));
             Assert.Equal(expected.Length, decoderStreams);
         }
     }

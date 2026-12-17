@@ -54,14 +54,14 @@ namespace OpenEphys.AcquisitionBoard
         {
             return Observable.Create<ExternalDataFrame>(observer =>
             {
-                HeadstageData.ValidateBufferSize(bufferSize);
+                RhythmHelper.ValidateBufferSize(bufferSize);
 
                 int activeStreams = 0;
                 foreach (var chipId in chipIds)
                 {
                     if (chipId.HasValue)
                     {
-                        activeStreams += HeadstageData.GetStreamsPerChip(chipId.Value);
+                        activeStreams += RhythmHelper.GetStreamsPerChip(chipId.Value);
                     }
                 }
                 int adcOffset = RhythmDevice.WordsPerStream * activeStreams * sizeof(ushort);
@@ -77,6 +77,7 @@ namespace OpenEphys.AcquisitionBoard
                     unsafe
                     {
                         var payload = (RhythmPayload*)frame.Data.ToPointer();
+                        RhythmHelper.CheckMagic(payload->Magic);
                         clockBuffer[sampleIndex] = frame.Clock;
                         hubClockBuffer[sampleIndex] = payload->HubClock;
                         sampleCountBuffer[sampleIndex] = payload->SampleCount;

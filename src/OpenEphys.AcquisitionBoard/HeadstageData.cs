@@ -74,7 +74,7 @@ namespace OpenEphys.AcquisitionBoard
             var auxBufferSize = bufferSize / RhythmDevice.AuxCommandCycle;
             return Observable.Create<HeadstageDataFrame>(observer =>
             {
-                ValidateBufferSize(bufferSize);
+                RhythmHelper.ValidateBufferSize(bufferSize);
 
                 // Parse for AllConnected
                 HeadstagePort effectivePort = selectedPort;
@@ -110,12 +110,12 @@ namespace OpenEphys.AcquisitionBoard
                         continue;
                     }
 
-                    totalStreams += GetStreamsPerChip(chipId.Value);
+                    totalStreams += RhythmHelper.GetStreamsPerChip(chipId.Value);
                     if (isPortSelected)
                     {
                         totalAuxRows += RhythmDevice.AuxInputsPerChip;
                         totalAuxIndexes += 1;
-                        totalAmplifierRows += GetNumChannelsPerChip(chipId.Value);
+                        totalAmplifierRows += RhythmHelper.GetNumChannelsPerChip(chipId.Value);
                     }
                 }
 
@@ -142,8 +142,8 @@ namespace OpenEphys.AcquisitionBoard
                     {
                         var currentPort = (HeadstagePort)(1 << i);
                         var isPortSelected = effectivePort.HasFlag(currentPort);
-                        var streamChannels = GetNumChannelsPerStream(chipId.Value);
-                        var numStreams = GetStreamsPerChip(chipId.Value);
+                        var streamChannels = RhythmHelper.GetNumChannelsPerStream(chipId.Value);
+                        var numStreams = RhythmHelper.GetStreamsPerChip(chipId.Value);
                         if (isPortSelected)
                         {
                             // NB: Auxiliary inputs are read from the first stream of each chip only
@@ -171,7 +171,7 @@ namespace OpenEphys.AcquisitionBoard
                     unsafe
                     {
                         var payload = (RhythmPayload*)frame.Data.ToPointer();
-                        CheckMagic(payload->Magic);
+                        RhythmHelper.CheckMagic(payload->Magic);
                         clockBuffer[sampleIndex] = frame.Clock;
                         hubClockBuffer[sampleIndex] = payload->HubClock;
                         sampleCountBuffer[sampleIndex] = payload->SampleCount;
@@ -223,53 +223,6 @@ namespace OpenEphys.AcquisitionBoard
                 return frames.SubscribeSafe(frameObserver);
             });
         }
-
-        /// <summary>
-        /// Checks the magic number of the Rhythm data frame to ensure it is valid.
-        /// </summary>
-        /// <param name="magic">The magic number to check.</param>
-        /// <exception cref="InvalidOperationException">Thrown if the magic number is invalid.</exception>
-        static void CheckMagic(ulong magic)
-        {
-            if (magic != RhythmDevice.MAGIC_NUMBER)
-            {
-                throw new InvalidOperationException("Invalid Rhythm data frame.");
-            }
-        }
-
-        // NB: shared with ExternalData, which buffers the same frames
-        internal static void ValidateBufferSize(int bufferSize)
-        {
-            if (bufferSize < RhythmDevice.AuxCommandCycle)
-            {
-                throw new ArgumentOutOfRangeException(nameof(bufferSize), bufferSize,
-                    $"The {nameof(ConfigureRhythmDevice.BufferSize)} of the Rhythm device must be at least {RhythmDevice.AuxCommandCycle}.");
-            }
-        }
-
-        internal static int GetStreamsPerChip(Rhd2000ChipId chipId) => chipId switch
-        {
-            Rhd2000ChipId.Rhd2164 => 2,
-            Rhd2000ChipId.Rhd2132 => 1,
-            Rhd2000ChipId.Rhd2216 => 1,
-            _ => throw new ArgumentOutOfRangeException(nameof(chipId), $"Unsupported chip ID: {chipId}."),
-        };
-
-        internal static int GetNumChannelsPerChip(Rhd2000ChipId chipId) => chipId switch
-        {
-            Rhd2000ChipId.Rhd2164 => 64,
-            Rhd2000ChipId.Rhd2132 => 32,
-            Rhd2000ChipId.Rhd2216 => 16,
-            _ => throw new ArgumentOutOfRangeException(nameof(chipId), $"Unsupported chip ID: {chipId}."),
-        };
-
-        internal static int GetNumChannelsPerStream(Rhd2000ChipId chipId) => chipId switch
-        {
-            Rhd2000ChipId.Rhd2164 => 32,
-            Rhd2000ChipId.Rhd2132 => 32,
-            Rhd2000ChipId.Rhd2216 => 16,
-            _ => throw new ArgumentOutOfRangeException(nameof(chipId), $"Unsupported chip ID: {chipId}."),
-        };
     }
 
     /// <summary>

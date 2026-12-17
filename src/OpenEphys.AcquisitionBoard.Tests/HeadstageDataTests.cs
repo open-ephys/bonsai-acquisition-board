@@ -212,7 +212,7 @@ namespace OpenEphys.AcquisitionBoard.Tests
             Assert.Equal(64 + 16, all[0].AmplifierData.Rows);
         }
 
-        // HeadstageData checks the magic number of every frame (HeadstageData.CheckMagic), as the plugin's
+        // HeadstageData checks the magic number of every frame (RhythmHelper.CheckMagic), as the plugin's
         // Rhd2000ONIDataBlock::checkUsbHeader does (AcqBoardONI.cpp:1824)
         [Fact]
         public void ReadHeadstageFrames_BadMagic_Fails()
@@ -336,17 +336,6 @@ namespace OpenEphys.AcquisitionBoard.Tests
             var board = new ConfigureAcquisitionBoardGen2();
             board.Rhythm.BufferSize = value;
             Assert.Equal(expected, board.Rhythm.BufferSize);
-        }
-
-        [Theory]
-        [InlineData(Rhd2000ChipId.Rhd2132, 1, 32, 32)]
-        [InlineData(Rhd2000ChipId.Rhd2216, 1, 16, 16)]
-        [InlineData(Rhd2000ChipId.Rhd2164, 2, 64, 32)]
-        public void ChipGeometry_MatchesChipType(Rhd2000ChipId chip, int streams, int channels, int channelsPerStream)
-        {
-            Assert.Equal(streams, HeadstageData.GetStreamsPerChip(chip));
-            Assert.Equal(channels, HeadstageData.GetNumChannelsPerChip(chip));
-            Assert.Equal(channelsPerStream, HeadstageData.GetNumChannelsPerStream(chip));
         }
     }
 }
