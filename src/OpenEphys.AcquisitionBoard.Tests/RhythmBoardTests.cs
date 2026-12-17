@@ -114,10 +114,10 @@ namespace OpenEphys.AcquisitionBoard.Tests
             AmplifierSampleRate.SampleRate20000Hz, AmplifierSampleRate.SampleRate25000Hz, AmplifierSampleRate.SampleRate30000Hz,
         };
 
-        // Rhythm.Net's AmplifierSampleRate, the type of ConfigureRhythmDevice.SampleRate, also has 4000 and 8000 Hz
-        // (from the Opal Kelly evaluation board). No clock of this board produces them (84, 70 or 56 MHz divided by
-        // an even number, 2800 cycles per sample), so they are rejected when the configuration is applied, with a
-        // message naming the rate. They still appear in the property editor (see the test report)
+        // Rhythm.Net's AmplifierSampleRate also has 4000 and 8000 Hz (from the Opal Kelly evaluation board). No clock
+        // of this board produces them (84, 70 or 56 MHz divided by an even number, 2800 cycles per sample), so they
+        // are rejected with a message naming the rate; AcquisitionBoardSampleRate, the type of
+        // ConfigureRhythmDevice.SampleRate, leaves them out
         [Theory]
         [InlineData(AmplifierSampleRate.SampleRate4000Hz)]
         [InlineData(AmplifierSampleRate.SampleRate8000Hz)]
@@ -133,6 +133,19 @@ namespace OpenEphys.AcquisitionBoard.Tests
             var unsupported = new[] { AmplifierSampleRate.SampleRate4000Hz, AmplifierSampleRate.SampleRate8000Hz };
             var expected = Enum.GetValues(typeof(AmplifierSampleRate)).Cast<AmplifierSampleRate>().Except(unsupported).Select(x => (int)x).OrderBy(x => x);
             Assert.Equal(expected, SampleRates.Cast<object[]>().Select(row => (int)(AmplifierSampleRate)row[0]).OrderBy(x => x));
+        }
+
+        // The library's sample rates are exactly the rates the board's clocks produce, with Rhythm.Net's names and
+        // values, so a cast converts between the two types and saved workflows keep the same names
+        [Fact]
+        public void AcquisitionBoardSampleRate_MatchesSupportedRhythmNetRates()
+        {
+            var rates = Enum.GetValues(typeof(AcquisitionBoardSampleRate)).Cast<AcquisitionBoardSampleRate>().ToArray();
+            Assert.Equal(SampleRates.Cast<object[]>().Select(row => (int)(AmplifierSampleRate)row[0]).OrderBy(x => x), rates.Select(x => (int)x).OrderBy(x => x));
+            foreach (var rate in rates)
+            {
+                Assert.Equal(rate.ToString(), ((AmplifierSampleRate)rate).ToString());
+            }
         }
 
         // The hub clock selection must produce the rate it is chosen for. Decoded with the register description

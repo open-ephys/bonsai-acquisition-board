@@ -150,7 +150,7 @@ namespace OpenEphys.AcquisitionBoard.Tests
         {
             var factory = Create(type);
             var rhythm = factory.Rhythm;
-            rhythm.SampleRate = AmplifierSampleRate.SampleRate20000Hz;
+            rhythm.SampleRate = AcquisitionBoardSampleRate.SampleRate20000Hz;
             rhythm.LowerBandwidth = 0.5;
             rhythm.UpperBandwidth = 6000;
             rhythm.DspCutoffFrequency = 2;

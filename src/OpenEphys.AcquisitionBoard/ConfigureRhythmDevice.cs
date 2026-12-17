@@ -92,13 +92,9 @@ namespace OpenEphys.AcquisitionBoard
         /// <summary>
         /// Gets or sets the per-channel sampling rate of the headstages.
         /// </summary>
-        /// <remarks>
-        /// The acquisition board does not support <see cref="AmplifierSampleRate.SampleRate4000Hz"/> and
-        /// <see cref="AmplifierSampleRate.SampleRate8000Hz"/>: selecting either makes the workflow fail to start.
-        /// </remarks>
         [Category(ConfigurationCategory)]
         [Description("The per-channel sampling rate of the headstages.")]
-        public AmplifierSampleRate SampleRate { get; set; } = AmplifierSampleRate.SampleRate30000Hz;
+        public AcquisitionBoardSampleRate SampleRate { get; set; } = AcquisitionBoardSampleRate.SampleRate30000Hz;
 
         /// <summary>
         /// Gets or sets a value indicating whether external fast settle is enabled.
@@ -352,7 +348,7 @@ namespace OpenEphys.AcquisitionBoard
             var externalFastSettleInput = ExternalFastSettleInput;
             // NB: the amplifier filters are set here, so the configure action uses the values of this moment; it only
             // uploads the command lists built from them. Invalid values fail now, before the board is opened
-            var sampleRate = SampleRate;
+            var sampleRate = (AmplifierSampleRate)SampleRate;
             var chipRegisters = CreateChipRegisters(sampleRate);
             var lowerBandwidth = LowerBandwidth;
             var upperBandwidth = UpperBandwidth;
@@ -781,5 +777,89 @@ namespace OpenEphys.AcquisitionBoard
         public Rhd2000ChipId?[] ChipIds { get; }
 
         public int BufferSize { get; }
+    }
+
+    /// <summary>
+    /// Specifies the per-channel sampling rates of the headstages that the acquisition board supports.
+    /// </summary>
+    public enum AcquisitionBoardSampleRate
+    {
+        // NB: the names and values are those of Rhythm.Net's AmplifierSampleRate, without the rates that no clock of
+        // this board produces (4000 and 8000 Hz), so a cast converts between the two types
+
+        /// <summary>
+        /// Specifies a sampling rate of 1000 Hz.
+        /// </summary>
+        SampleRate1000Hz = (int)AmplifierSampleRate.SampleRate1000Hz,
+
+        /// <summary>
+        /// Specifies a sampling rate of 1250 Hz.
+        /// </summary>
+        SampleRate1250Hz = (int)AmplifierSampleRate.SampleRate1250Hz,
+
+        /// <summary>
+        /// Specifies a sampling rate of 1500 Hz.
+        /// </summary>
+        SampleRate1500Hz = (int)AmplifierSampleRate.SampleRate1500Hz,
+
+        /// <summary>
+        /// Specifies a sampling rate of 2000 Hz.
+        /// </summary>
+        SampleRate2000Hz = (int)AmplifierSampleRate.SampleRate2000Hz,
+
+        /// <summary>
+        /// Specifies a sampling rate of 2500 Hz.
+        /// </summary>
+        SampleRate2500Hz = (int)AmplifierSampleRate.SampleRate2500Hz,
+
+        /// <summary>
+        /// Specifies a sampling rate of 3000 Hz.
+        /// </summary>
+        SampleRate3000Hz = (int)AmplifierSampleRate.SampleRate3000Hz,
+
+        /// <summary>
+        /// Specifies a sampling rate of 3333.33 Hz.
+        /// </summary>
+        SampleRate3333Hz = (int)AmplifierSampleRate.SampleRate3333Hz,
+
+        /// <summary>
+        /// Specifies a sampling rate of 5000 Hz.
+        /// </summary>
+        SampleRate5000Hz = (int)AmplifierSampleRate.SampleRate5000Hz,
+
+        /// <summary>
+        /// Specifies a sampling rate of 6250 Hz.
+        /// </summary>
+        SampleRate6250Hz = (int)AmplifierSampleRate.SampleRate6250Hz,
+
+        /// <summary>
+        /// Specifies a sampling rate of 10000 Hz.
+        /// </summary>
+        SampleRate10000Hz = (int)AmplifierSampleRate.SampleRate10000Hz,
+
+        /// <summary>
+        /// Specifies a sampling rate of 12500 Hz.
+        /// </summary>
+        SampleRate12500Hz = (int)AmplifierSampleRate.SampleRate12500Hz,
+
+        /// <summary>
+        /// Specifies a sampling rate of 15000 Hz.
+        /// </summary>
+        SampleRate15000Hz = (int)AmplifierSampleRate.SampleRate15000Hz,
+
+        /// <summary>
+        /// Specifies a sampling rate of 20000 Hz.
+        /// </summary>
+        SampleRate20000Hz = (int)AmplifierSampleRate.SampleRate20000Hz,
+
+        /// <summary>
+        /// Specifies a sampling rate of 25000 Hz.
+        /// </summary>
+        SampleRate25000Hz = (int)AmplifierSampleRate.SampleRate25000Hz,
+
+        /// <summary>
+        /// Specifies a sampling rate of 30000 Hz.
+        /// </summary>
+        SampleRate30000Hz = (int)AmplifierSampleRate.SampleRate30000Hz,
     }
 }

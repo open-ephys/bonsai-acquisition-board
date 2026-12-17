@@ -139,7 +139,7 @@ namespace OpenEphys.AcquisitionBoard.Tests
         [Fact]
         public void Process_UnsupportedSampleRate_Throws()
         {
-            Assert.Throws<ArgumentOutOfRangeException>(() => Process(new ConfigureRhythmDevice { SampleRate = AmplifierSampleRate.SampleRate4000Hz }));
+            Assert.Throws<ArgumentOutOfRangeException>(() => Process(new ConfigureRhythmDevice { SampleRate = (AcquisitionBoardSampleRate)AmplifierSampleRate.SampleRate4000Hz }));
         }
 
         [Fact]
