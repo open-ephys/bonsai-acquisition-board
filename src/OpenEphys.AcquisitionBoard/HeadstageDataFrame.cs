@@ -31,11 +31,12 @@ namespace OpenEphys.AcquisitionBoard
         /// </summary>
         /// <remarks>
         /// Amplifier samples are organized in an MxN matrix, with M rows representing amplifier channels and N
-        /// columns representing sample index. Channels of all selected chips are concatenated in port order, and
-        /// within each chip they follow the chip's input numbering. Each column is an M-channel vector of ADC
-        /// samples whose acquisition time is indicated by the corresponding elements in <see cref="DataFrame.Clock"/>
-        /// and <see cref="DataFrame.HubClock"/>. Each ADC sample is a 16-bit, offset binary value encoded as a
-        /// <see cref="ushort"/>. The following equation can be used to convert a sample to microvolts:
+        /// columns representing sample index. Channels of all selected chips are concatenated in port order (A1,
+        /// A2, B1, ..., D2), and within each chip they follow the chip's input numbering. Each column is an
+        /// M-channel vector of ADC samples whose acquisition time is indicated by the corresponding elements in
+        /// <see cref="DataFrame.Clock"/> and <see cref="DataFrame.HubClock"/>. Each ADC sample is a 16-bit, offset
+        /// binary value encoded as a <see cref="ushort"/>. The following equation can be used to convert a sample to
+        /// microvolts:
         /// <code>
         /// Electrode Voltage (µV) = 0.195 × (ADC Sample – 32768)
         /// </code>

@@ -53,5 +53,20 @@ namespace OpenEphys.AcquisitionBoard.Tests
             var error = Assert.Throws<ArgumentOutOfRangeException>(() => RhythmHelper.ValidateBufferSize(bufferSize));
             Assert.Contains("BufferSize", error.Message);
         }
+
+        // Error messages build property names from the port and MISO line names, so every name must match a real property
+        [Fact]
+        public void PortAndMisoLineNames_MatchConfigureRhythmDeviceProperties()
+        {
+            for (int misoLine = 0; misoLine < 8; misoLine++)
+            {
+                Assert.NotNull(typeof(ConfigureRhythmDevice).GetProperty($"Port{RhythmHelper.GetMisoLineName(misoLine)}Chip"));
+            }
+
+            for (int port = 0; port < 4; port++)
+            {
+                Assert.NotNull(typeof(ConfigureRhythmDevice).GetProperty($"Port{RhythmHelper.GetPortName(port)}CableDelay"));
+            }
+        }
     }
 }

@@ -31,14 +31,15 @@ namespace OpenEphys.AcquisitionBoard
         /// Gets or sets the headstage ports to acquire data from.
         /// </summary>
         /// <remarks>
-        /// Each headstage port (A to D) can hold up to two amplifier chips (e.g. <see
-        /// cref="HeadstagePort.A1"/> and <see cref="HeadstagePort.A2"/>) when in dual MISO mode, or a
-        /// single one when in MISO + I2C mode. Multiple ports can be combined, in which case the channels of
-        /// all selected chips are concatenated in port order. If <see cref="HeadstagePort.AllConnected"/> is
-        /// selected, data is acquired from every chip declared on the Rhythm device (e.g.
-        /// <see cref="ConfigureRhythmDevice.PortA1Chip"/>). Selecting a port with no declared chip, or selecting no
-        /// channel at all (<see cref="HeadstagePort.None"/>, or <see cref="HeadstagePort.AllConnected"/> with no
-        /// declared chip), results in an error when acquisition starts.
+        /// Each headstage port (A to D) can hold two amplifier chips, one on each of its two MISO lines, which are
+        /// selected as ports <see cref="HeadstagePort.A1"/> and <see cref="HeadstagePort.A2"/> for port A, B1 and
+        /// B2 for port B, and so on. In MISO + I2C mode only the first one (e.g. A1) can hold a chip. Multiple
+        /// ports can be combined, in which case the channels of all selected chips are concatenated in port order
+        /// (A1, A2, B1, ..., D2). If <see cref="HeadstagePort.AllConnected"/> is selected, data is acquired from
+        /// every chip set on the Rhythm device (<see cref="ConfigureRhythmDevice.PortA1Chip"/> to <see
+        /// cref="ConfigureRhythmDevice.PortD2Chip"/>). Selecting a port with no chip set, or selecting no port at
+        /// all (<see cref="HeadstagePort.None"/>, or <see cref="HeadstagePort.AllConnected"/> with no chip set),
+        /// results in an error when acquisition starts.
         /// </remarks>
         [Description("The headstage port or ports to acquire data from.")]
         [Category(DeviceFactoryStrings.ConfigurationCategory)]
@@ -59,8 +60,38 @@ namespace OpenEphys.AcquisitionBoard
                     var frames = rhythmInfo.Context
                         .GetDeviceFrames(rhythmInfo.DeviceAddress)
                         .Select(frame => (frame.Clock, frame.Data));
-                    return ReadHeadstageFrames(frames, rhythmInfo.ChipIds, rhythmInfo.BufferSize, selectedPort);
+                    return ReadHeadstageFrames(frames, rhythmInfo.ChipIds, rhythmInfo.BufferSize, selectedPort, DeviceName);
                 });
+        }
+
+        // Resolves AllConnected and checks the selection against the chips set on the Rhythm device. Returns the
+        // selected ports, each of which has a chip
+        internal static HeadstagePort GetSelectedPorts(Rhd2000ChipId?[] chipIds, HeadstagePort selectedPort, string deviceName)
+        {
+            var selectedPorts = selectedPort & ~HeadstagePort.AllConnected;
+            for (int i = 0; i < chipIds.Length; i++)
+            {
+                var port = (HeadstagePort)(1 << i);
+                if (selectedPort.HasFlag(HeadstagePort.AllConnected) && chipIds[i].HasValue)
+                {
+                    selectedPorts |= port;
+                }
+
+                if (selectedPorts.HasFlag(port) && !chipIds[i].HasValue)
+                {
+                    var name = RhythmHelper.GetMisoLineName(i);
+                    throw new InvalidOperationException($"{nameof(Port)} includes {name}, but Port{name}Chip is not set on '{deviceName}'.");
+                }
+            }
+
+            if (selectedPorts == HeadstagePort.None)
+            {
+                throw new InvalidOperationException(selectedPort == HeadstagePort.None
+                    ? $"{nameof(Port)} selects no headstage port: select at least one port, or {nameof(HeadstagePort.AllConnected)}."
+                    : $"No chip is set on '{deviceName}' (PortA1Chip to PortD2Chip), so there is no channel to acquire.");
+            }
+
+            return selectedPorts;
         }
 
         // NB: Each frame's data pointer is only valid during the OnNext that delivers it
@@ -68,27 +99,15 @@ namespace OpenEphys.AcquisitionBoard
             IObservable<(ulong Clock, IntPtr Data)> frames,
             Rhd2000ChipId?[] chipIds,
             int bufferSize,
-            HeadstagePort selectedPort)
+            HeadstagePort selectedPort,
+            string deviceName)
         {
             var amplifierBufferSize = bufferSize;
             var auxBufferSize = bufferSize / RhythmDevice.AuxCommandCycle;
             return Observable.Create<HeadstageDataFrame>(observer =>
             {
                 RhythmHelper.ValidateBufferSize(bufferSize);
-
-                // Parse for AllConnected
-                HeadstagePort effectivePort = selectedPort;
-                if (selectedPort.HasFlag(HeadstagePort.AllConnected))
-                {
-                    effectivePort &= ~HeadstagePort.AllConnected;
-                    for (int i = 0; i < chipIds.Length; i++)
-                    {
-                        if (chipIds[i].HasValue)
-                        {
-                            effectivePort |= (HeadstagePort)(1 << i);
-                        }
-                    }
-                }
+                var effectivePort = GetSelectedPorts(chipIds, selectedPort, deviceName);
 
                 // Precalculate matrix sizes
                 int totalStreams = 0;
@@ -99,32 +118,18 @@ namespace OpenEphys.AcquisitionBoard
                 for (int i = 0; i < chipIds.Length; i++)
                 {
                     var chipId = chipIds[i];
-                    var currentPort = (HeadstagePort)(1 << i);
-                    bool isPortSelected = effectivePort.HasFlag(currentPort);
                     if (!chipId.HasValue)
                     {
-                        if (isPortSelected)
-                        {
-                            throw new InvalidOperationException($"Headstage port {currentPort} is selected but no chip is connected.");
-                        }
                         continue;
                     }
 
                     totalStreams += RhythmHelper.GetStreamsPerChip(chipId.Value);
-                    if (isPortSelected)
+                    if (effectivePort.HasFlag((HeadstagePort)(1 << i)))
                     {
                         totalAuxRows += RhythmDevice.AuxInputsPerChip;
                         totalAuxIndexes += 1;
                         totalAmplifierRows += RhythmHelper.GetNumChannelsPerChip(chipId.Value);
                     }
-                }
-
-                if (totalAmplifierRows == 0)
-                {
-                    throw new InvalidOperationException(selectedPort == HeadstagePort.None
-                        ? $"{nameof(HeadstageData)}.{nameof(Port)} selects no headstage port: select at least one port, or {nameof(HeadstagePort.AllConnected)}."
-                        : $"No amplifier chip is declared on the Rhythm device ({nameof(ConfigureRhythmDevice)}.PortA1Chip to PortD2Chip), " +
-                          $"so {nameof(HeadstageData)} has no channel to acquire.");
                 }
 
                 int[] auxOffsets = new int[totalAuxIndexes];

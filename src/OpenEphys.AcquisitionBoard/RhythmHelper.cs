@@ -53,5 +53,16 @@ namespace OpenEphys.AcquisitionBoard
             Rhd2000ChipId.Rhd2216 => 16,
             _ => throw new ArgumentOutOfRangeException(nameof(chipId), $"Unsupported chip ID: {chipId}."),
         };
+
+        /// <summary>
+        /// Gets the name of a headstage port ("A" to "D") from its index (0-3).
+        /// </summary>
+        internal static string GetPortName(int port) => ((char)('A' + port)).ToString();
+
+        /// <summary>
+        /// Gets the name of a MISO line ("A1" to "D2") from its index (0-7), in the order of
+        /// <see cref="ConfigureRhythmDevice.PortA1Chip"/> to <see cref="ConfigureRhythmDevice.PortD2Chip"/>.
+        /// </summary>
+        internal static string GetMisoLineName(int misoLine) => GetPortName(misoLine / 2) + (misoLine % 2 + 1);
     }
 }

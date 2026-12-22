@@ -9,11 +9,11 @@ namespace OpenEphys.AcquisitionBoard.Tests
 {
     static class RhythmTestData
     {
-        public static Rhd2000ChipId?[] Slots(params Rhd2000ChipId?[] chips)
+        public static Rhd2000ChipId?[] Chips(params Rhd2000ChipId?[] chips)
         {
-            var slots = new Rhd2000ChipId?[8];
-            chips.CopyTo(slots, 0);
-            return slots;
+            var lines = new Rhd2000ChipId?[8];
+            chips.CopyTo(lines, 0);
+            return lines;
         }
 
         public static int StreamsPerChip(Rhd2000ChipId chip) => chip == Rhd2000ChipId.Rhd2164 ? 2 : 1;
@@ -25,10 +25,10 @@ namespace OpenEphys.AcquisitionBoard.Tests
         public static int TotalStreams(Rhd2000ChipId?[] chips) =>
             chips.Where(chip => chip.HasValue).Sum(chip => StreamsPerChip(chip.Value));
 
-        // The first data stream of the chip in a port slot: the streams of every configured chip are enabled, in slot
+        // The first data stream of the chip on a MISO line: the streams of every chip set are enabled, in port
         // order (see StreamDataSourceTests)
-        public static int FirstStream(Rhd2000ChipId?[] chips, int slot) =>
-            chips.Take(slot).Where(chip => chip.HasValue).Sum(chip => StreamsPerChip(chip.Value));
+        public static int FirstStream(Rhd2000ChipId?[] chips, int misoLine) =>
+            chips.Take(misoLine).Where(chip => chip.HasValue).Sum(chip => StreamsPerChip(chip.Value));
 
         public static List<(ulong Clock, byte[] Payload)> CreateFrames(int streams, int count, uint firstSampleCount = 0, Action<RhythmFrameBuilder, int> edit = null)
         {

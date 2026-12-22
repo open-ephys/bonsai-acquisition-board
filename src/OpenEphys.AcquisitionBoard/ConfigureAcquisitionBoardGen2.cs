@@ -11,7 +11,9 @@ namespace OpenEphys.AcquisitionBoard
     /// based on Intan RHD2000-series amplifier chips. It provides the following features:
     /// <list type="bullet">
     /// <item><description>4x headstage ports (A to D), each of which operates in dual MISO mode, supporting
-    /// two amplifier chips. This model has no I2C support on its headstage ports.</description></item>
+    /// two amplifier chips, one on each of its two MISO lines. The lines are named after the port: A1 and A2 for
+    /// port A, B1 and B2 for port B, and so on. This model has no I2C support on its headstage
+    /// ports.</description></item>
     /// <item><description>Analog and digital inputs sampled synchronously with the amplifier
     /// data.</description></item>
     /// <item><description>Analog and digital (TTL) outputs.</description></item>

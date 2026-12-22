@@ -12,27 +12,28 @@ namespace OpenEphys.AcquisitionBoard.Tests
     public class HeadstageDataTests
     {
         const int BufferSize = 8;
+        const string DeviceName = "Board/Rhythm";
 
         static HeadstageDataFrame[] Decode(Rhd2000ChipId?[] chips, HeadstagePort port, int frameCount, uint firstSampleCount = 0, int bufferSize = BufferSize)
         {
             var frames = CreateFrames(TotalStreams(chips), frameCount, firstSampleCount);
-            return Collect(HeadstageData.ReadHeadstageFrames(RhythmFrameBuilder.ToFrames(frames), chips, bufferSize, port));
+            return Collect(HeadstageData.ReadHeadstageFrames(RhythmFrameBuilder.ToFrames(frames), chips, bufferSize, port, DeviceName));
         }
 
-        // The selected chips in slot order, each with its first stream
-        static IEnumerable<(int Slot, Rhd2000ChipId Chip, int FirstStream)> SelectedChips(Rhd2000ChipId?[] chips, HeadstagePort port)
+        // The selected chips in port order, each with its first stream
+        static IEnumerable<(int MisoLine, Rhd2000ChipId Chip, int FirstStream)> SelectedChips(Rhd2000ChipId?[] chips, HeadstagePort port)
         {
-            for (int slot = 0; slot < chips.Length; slot++)
+            for (int misoLine = 0; misoLine < chips.Length; misoLine++)
             {
-                var selected = port.HasFlag(HeadstagePort.AllConnected) || port.HasFlag((HeadstagePort)(1 << slot));
-                if (chips[slot].HasValue && selected)
+                var selected = port.HasFlag(HeadstagePort.AllConnected) || port.HasFlag((HeadstagePort)(1 << misoLine));
+                if (chips[misoLine].HasValue && selected)
                 {
-                    yield return (slot, chips[slot].Value, FirstStream(chips, slot));
+                    yield return (misoLine, chips[misoLine].Value, FirstStream(chips, misoLine));
                 }
             }
         }
 
-        // AcqBoardONI.cpp:1837-1854: the channels of each selected chip, stream by stream, in slot order. The
+        // AcqBoardONI.cpp:1837-1854: the channels of each selected chip, stream by stream, in port order. The
         // amplifier word of channel c in stream s is (3 + c) * S + s
         static int[] ExpectedAmplifierWords(Rhd2000ChipId?[] chips, HeadstagePort port)
         {
@@ -46,23 +47,23 @@ namespace OpenEphys.AcquisitionBoard.Tests
 
         public static IEnumerable<object[]> Configurations => new[]
         {
-            new object[] { Slots(Rhd2000ChipId.Rhd2132), HeadstagePort.AllConnected },
-            new object[] { Slots(Rhd2000ChipId.Rhd2216), HeadstagePort.AllConnected },
-            new object[] { Slots(Rhd2000ChipId.Rhd2164), HeadstagePort.AllConnected },
-            new object[] { Slots(null, null, null, Rhd2000ChipId.Rhd2216), HeadstagePort.B2 },
-            new object[] { Slots(Rhd2000ChipId.Rhd2164, Rhd2000ChipId.Rhd2132, Rhd2000ChipId.Rhd2216), HeadstagePort.AllConnected },
-            new object[] { Slots(Rhd2000ChipId.Rhd2164, Rhd2000ChipId.Rhd2132, Rhd2000ChipId.Rhd2216), HeadstagePort.A2 },
-            new object[] { Slots(Rhd2000ChipId.Rhd2164, Rhd2000ChipId.Rhd2132, Rhd2000ChipId.Rhd2216), HeadstagePort.B1 },
-            new object[] { Slots(Rhd2000ChipId.Rhd2164, Rhd2000ChipId.Rhd2132, Rhd2000ChipId.Rhd2216), HeadstagePort.A1 | HeadstagePort.B1 },
-            new object[] { Slots(Rhd2000ChipId.Rhd2132, null, Rhd2000ChipId.Rhd2164, null, null, Rhd2000ChipId.Rhd2216, Rhd2000ChipId.Rhd2164, Rhd2000ChipId.Rhd2132), HeadstagePort.AllConnected },
-            new object[] { Slots(Rhd2000ChipId.Rhd2132, null, Rhd2000ChipId.Rhd2164, null, null, Rhd2000ChipId.Rhd2216, Rhd2000ChipId.Rhd2164, Rhd2000ChipId.Rhd2132), HeadstagePort.B1 | HeadstagePort.D1 },
+            new object[] { Chips(Rhd2000ChipId.Rhd2132), HeadstagePort.AllConnected },
+            new object[] { Chips(Rhd2000ChipId.Rhd2216), HeadstagePort.AllConnected },
+            new object[] { Chips(Rhd2000ChipId.Rhd2164), HeadstagePort.AllConnected },
+            new object[] { Chips(null, null, null, Rhd2000ChipId.Rhd2216), HeadstagePort.B2 },
+            new object[] { Chips(Rhd2000ChipId.Rhd2164, Rhd2000ChipId.Rhd2132, Rhd2000ChipId.Rhd2216), HeadstagePort.AllConnected },
+            new object[] { Chips(Rhd2000ChipId.Rhd2164, Rhd2000ChipId.Rhd2132, Rhd2000ChipId.Rhd2216), HeadstagePort.A2 },
+            new object[] { Chips(Rhd2000ChipId.Rhd2164, Rhd2000ChipId.Rhd2132, Rhd2000ChipId.Rhd2216), HeadstagePort.B1 },
+            new object[] { Chips(Rhd2000ChipId.Rhd2164, Rhd2000ChipId.Rhd2132, Rhd2000ChipId.Rhd2216), HeadstagePort.A1 | HeadstagePort.B1 },
+            new object[] { Chips(Rhd2000ChipId.Rhd2132, null, Rhd2000ChipId.Rhd2164, null, null, Rhd2000ChipId.Rhd2216, Rhd2000ChipId.Rhd2164, Rhd2000ChipId.Rhd2132), HeadstagePort.AllConnected },
+            new object[] { Chips(Rhd2000ChipId.Rhd2132, null, Rhd2000ChipId.Rhd2164, null, null, Rhd2000ChipId.Rhd2216, Rhd2000ChipId.Rhd2164, Rhd2000ChipId.Rhd2132), HeadstagePort.B1 | HeadstagePort.D1 },
             new object[] { Enumerable.Repeat((Rhd2000ChipId?)Rhd2000ChipId.Rhd2164, 8).ToArray(), HeadstagePort.All },
             new object[] { Enumerable.Repeat((Rhd2000ChipId?)Rhd2000ChipId.Rhd2132, 8).ToArray(), HeadstagePort.C2 },
         };
 
         [Theory]
         [MemberData(nameof(Configurations))]
-        public void ReadHeadstageFrames_AmplifierData_ChannelsInSlotAndStreamOrder(Rhd2000ChipId?[] chips, HeadstagePort port)
+        public void ReadHeadstageFrames_AmplifierData_ChannelsInPortAndStreamOrder(Rhd2000ChipId?[] chips, HeadstagePort port)
         {
             var frames = Decode(chips, port, 2 * BufferSize);
             var expectedWords = ExpectedAmplifierWords(chips, port);
@@ -85,13 +86,13 @@ namespace OpenEphys.AcquisitionBoard.Tests
             }
         }
 
-        // AcqBoardONI.cpp:1856-1878: the auxiliary inputs come from the AuxCmd2 results (aux slot 1) of the first
+        // AcqBoardONI.cpp:1856-1878: the auxiliary inputs come from the AuxCmd2 results of the first
         // stream of each chip (the plugin skips the second stream of an RHD2164). The result of the command sent at
         // sample count n arrives at n + 1, so aux input (n + 3) % 4 (0-2; 3 is unused) is read at each sample. Each
         // aux column holds one command cycle
         [Theory]
         [MemberData(nameof(Configurations))]
-        public void ReadHeadstageFrames_AuxData_FromSecondAuxSlotOfFirstStream(Rhd2000ChipId?[] chips, HeadstagePort port)
+        public void ReadHeadstageFrames_AuxData_FromAuxCmd2OfFirstStream(Rhd2000ChipId?[] chips, HeadstagePort port)
         {
             var frames = Decode(chips, port, 2 * BufferSize);
             var streams = TotalStreams(chips);
@@ -119,7 +120,7 @@ namespace OpenEphys.AcquisitionBoard.Tests
         [Fact]
         public void ReadHeadstageFrames_ClockAndSampleCount_AreCopied()
         {
-            var frames = Decode(Slots(Rhd2000ChipId.Rhd2132), HeadstagePort.AllConnected, 2 * BufferSize, firstSampleCount: 100);
+            var frames = Decode(Chips(Rhd2000ChipId.Rhd2132), HeadstagePort.AllConnected, 2 * BufferSize, firstSampleCount: 100);
             for (int f = 0; f < frames.Length; f++)
             {
                 Assert.Equal(Enumerable.Range(f * BufferSize, BufferSize).Select(ClockOf), frames[f].Clock);
@@ -132,7 +133,7 @@ namespace OpenEphys.AcquisitionBoard.Tests
         [Fact]
         public void ReadHeadstageFrames_EachFrame_HasNewArrays()
         {
-            var frames = Decode(Slots(Rhd2000ChipId.Rhd2132), HeadstagePort.AllConnected, 2 * BufferSize);
+            var frames = Decode(Chips(Rhd2000ChipId.Rhd2132), HeadstagePort.AllConnected, 2 * BufferSize);
             Assert.NotSame(frames[0].Clock, frames[1].Clock);
             Assert.NotSame(frames[0].HubClock, frames[1].HubClock);
             Assert.NotSame(frames[0].SampleCount, frames[1].SampleCount);
@@ -145,47 +146,61 @@ namespace OpenEphys.AcquisitionBoard.Tests
         [Fact]
         public void ReadHeadstageFrames_PartialBuffer_IsNotEmitted()
         {
-            Assert.Single(Decode(Slots(Rhd2000ChipId.Rhd2132), HeadstagePort.AllConnected, 2 * BufferSize - 1));
+            Assert.Single(Decode(Chips(Rhd2000ChipId.Rhd2132), HeadstagePort.AllConnected, 2 * BufferSize - 1));
         }
 
+        // A selected line without a chip set: the first one is named, with the property to set and the device
         [Theory]
-        [InlineData(HeadstagePort.A2)]
-        [InlineData(HeadstagePort.All)]
-        [InlineData(HeadstagePort.A1 | HeadstagePort.D2)]
-        public void ReadHeadstageFrames_SelectedPortWithoutChip_Throws(HeadstagePort port)
+        [InlineData(HeadstagePort.A2, "A2")]
+        [InlineData(HeadstagePort.All, "A2")]
+        [InlineData(HeadstagePort.A1 | HeadstagePort.D2, "D2")]
+        public void GetSelectedPorts_SelectedPortWithoutChip_NamesFirstPort(HeadstagePort selected, string port)
         {
-            var error = Assert.Throws<InvalidOperationException>(() => Decode(Slots(Rhd2000ChipId.Rhd2132), port, BufferSize));
-            Assert.Contains("no chip", error.Message);
+            var error = Assert.Throws<InvalidOperationException>(() => HeadstageData.GetSelectedPorts(Chips(Rhd2000ChipId.Rhd2132), selected, DeviceName));
+            Assert.Equal($"Port includes {port}, but Port{port}Chip is not set on 'Board/Rhythm'.", error.Message);
         }
 
-        // HeadstagePort.None leaves no channel: it fails with a clear error
+        // HeadstagePort.None leaves no channel: the error names the property to change
+        [Fact]
+        public void GetSelectedPorts_NoPortSelected_NamesPort()
+        {
+            var error = Assert.Throws<InvalidOperationException>(() => HeadstageData.GetSelectedPorts(Chips(Rhd2000ChipId.Rhd2132), HeadstagePort.None, DeviceName));
+            Assert.Equal("Port selects no headstage port: select at least one port, or AllConnected.", error.Message);
+        }
+
+        // AllConnected with no chip set on any line leaves no channel either
+        [Fact]
+        public void GetSelectedPorts_AllConnectedWithoutChips_NamesDevice()
+        {
+            var error = Assert.Throws<InvalidOperationException>(() => HeadstageData.GetSelectedPorts(Chips(), HeadstagePort.AllConnected, DeviceName));
+            Assert.Equal("No chip is set on 'Board/Rhythm' (PortA1Chip to PortD2Chip), so there is no channel to acquire.", error.Message);
+        }
+
+        // The decoding path runs the selection checks: each error is a clear one, not an OpenCV one
+        [Fact]
+        public void ReadHeadstageFrames_SelectedPortWithoutChip_Throws()
+        {
+            var error = Assert.Throws<InvalidOperationException>(() => Decode(Chips(Rhd2000ChipId.Rhd2132), HeadstagePort.A2, BufferSize));
+            Assert.Equal("Port includes A2, but PortA2Chip is not set on 'Board/Rhythm'.", error.Message);
+        }
+
         [Fact]
         public void ReadHeadstageFrames_NoPortSelected_ThrowsInvalidOperation()
         {
-            Assert.Throws<InvalidOperationException>(() => Decode(Slots(Rhd2000ChipId.Rhd2132), HeadstagePort.None, BufferSize));
+            Assert.Throws<InvalidOperationException>(() => Decode(Chips(Rhd2000ChipId.Rhd2132), HeadstagePort.None, BufferSize));
         }
 
-        // The error for HeadstagePort.None names the property to change
-        [Fact]
-        public void ReadHeadstageFrames_NoPortSelected_MessageNamesPort()
-        {
-            var error = Assert.Throws<InvalidOperationException>(() => Decode(Slots(Rhd2000ChipId.Rhd2132), HeadstagePort.None, BufferSize));
-            Assert.Contains("HeadstageData.Port", error.Message);
-        }
-
-        // AllConnected with no chip declared on any port leaves no channel either: a clear error, not an OpenCV one
         [Fact]
         public void ReadHeadstageFrames_AllConnectedWithoutChips_ThrowsInvalidOperation()
         {
-            var error = Assert.Throws<InvalidOperationException>(() => Decode(Slots(), HeadstagePort.AllConnected, BufferSize));
-            Assert.Contains("No amplifier chip is declared", error.Message);
+            Assert.Throws<InvalidOperationException>(() => Decode(Chips(), HeadstagePort.AllConnected, BufferSize));
         }
 
         // The smallest buffer holds one auxiliary command cycle (4 samples)
         [Fact]
         public void ReadHeadstageFrames_BufferSizeFour_Works()
         {
-            var frames = Decode(Slots(Rhd2000ChipId.Rhd2132), HeadstagePort.AllConnected, 8, bufferSize: 4);
+            var frames = Decode(Chips(Rhd2000ChipId.Rhd2132), HeadstagePort.AllConnected, 8, bufferSize: 4);
             Assert.Equal(2, frames.Length);
             Assert.Equal(4, frames[0].AmplifierData.Cols);
             Assert.Equal(1, frames[0].AuxData.Cols);
@@ -195,7 +210,7 @@ namespace OpenEphys.AcquisitionBoard.Tests
         [Fact]
         public void ReadHeadstageFrames_BufferSizeNotPositive_MessageNamesBufferSize()
         {
-            var source = HeadstageData.ReadHeadstageFrames(RhythmFrameBuilder.ToFrames(CreateFrames(1, 4)), Slots(Rhd2000ChipId.Rhd2132), 0, HeadstagePort.AllConnected);
+            var source = HeadstageData.ReadHeadstageFrames(RhythmFrameBuilder.ToFrames(CreateFrames(1, 4)), Chips(Rhd2000ChipId.Rhd2132), 0, HeadstagePort.AllConnected, DeviceName);
             var error = Assert.Throws<ArgumentOutOfRangeException>(() => Collect(source));
             Assert.Contains("BufferSize", error.Message);
         }
@@ -204,7 +219,7 @@ namespace OpenEphys.AcquisitionBoard.Tests
         [Fact]
         public void ReadHeadstageFrames_AllConnected_SelectsEveryConfiguredChip()
         {
-            var chips = Slots(null, Rhd2000ChipId.Rhd2164, null, Rhd2000ChipId.Rhd2216);
+            var chips = Chips(null, Rhd2000ChipId.Rhd2164, null, Rhd2000ChipId.Rhd2216);
             var all = Decode(chips, HeadstagePort.AllConnected, BufferSize);
             var explicitPorts = Decode(chips, HeadstagePort.A2 | HeadstagePort.B2, BufferSize);
             Assert.Equal(ToArray(explicitPorts[0].AmplifierData), ToArray(all[0].AmplifierData));
@@ -218,7 +233,7 @@ namespace OpenEphys.AcquisitionBoard.Tests
         public void ReadHeadstageFrames_BadMagic_Fails()
         {
             var frames = CreateFrames(1, BufferSize, edit: (builder, t) => { if (t == 3) builder.Magic = 0x1234; });
-            var source = HeadstageData.ReadHeadstageFrames(RhythmFrameBuilder.ToFrames(frames), Slots(Rhd2000ChipId.Rhd2132), BufferSize, HeadstagePort.AllConnected);
+            var source = HeadstageData.ReadHeadstageFrames(RhythmFrameBuilder.ToFrames(frames), Chips(Rhd2000ChipId.Rhd2132), BufferSize, HeadstagePort.AllConnected, DeviceName);
             Assert.Throws<InvalidOperationException>(() => Collect(source));
         }
 
@@ -227,7 +242,7 @@ namespace OpenEphys.AcquisitionBoard.Tests
         [Fact]
         public void ReadHeadstageFrames_SampleCountWraps_AuxPhaseIsContinuous()
         {
-            var chips = Slots(Rhd2000ChipId.Rhd2132);
+            var chips = Chips(Rhd2000ChipId.Rhd2132);
             var first = uint.MaxValue - 3; // a multiple of 4, so each buffer starts a command cycle
             var frames = Decode(chips, HeadstagePort.AllConnected, 2 * BufferSize, first);
             var word = RhythmFrameBuilder.AuxWord(1, 0, 1);
@@ -271,7 +286,7 @@ namespace OpenEphys.AcquisitionBoard.Tests
         {
             // NB: starting at sample count 2, the last sample of the first buffer (index 7, sample count 9) is aux input 1
             var word = RhythmFrameBuilder.AuxWord(1, 0, 1);
-            var frames = Decode(Slots(Rhd2000ChipId.Rhd2132), HeadstagePort.AllConnected, 2 * BufferSize, firstSampleCount: 2);
+            var frames = Decode(Chips(Rhd2000ChipId.Rhd2132), HeadstagePort.AllConnected, 2 * BufferSize, firstSampleCount: 2);
             var aux = ToArray(frames[1].AuxData);
             for (int input = 0; input < 3; input++)
             {
@@ -281,7 +296,7 @@ namespace OpenEphys.AcquisitionBoard.Tests
 
         static void AssertAuxColumnsHoldOneCycle(uint firstSampleCount)
         {
-            var chips = Slots(Rhd2000ChipId.Rhd2132);
+            var chips = Chips(Rhd2000ChipId.Rhd2132);
             var word = RhythmFrameBuilder.AuxWord(1, 0, 1);
             var frames = Decode(chips, HeadstagePort.AllConnected, 2 * BufferSize, firstSampleCount);
             for (int f = 0; f < frames.Length; f++)
@@ -313,7 +328,7 @@ namespace OpenEphys.AcquisitionBoard.Tests
         public void ReadHeadstageFrames_BufferSizeNotPositive_ThrowsArgumentOutOfRange(int bufferSize)
         {
             var frames = CreateFrames(1, 4);
-            var source = HeadstageData.ReadHeadstageFrames(RhythmFrameBuilder.ToFrames(frames), Slots(Rhd2000ChipId.Rhd2132), bufferSize, HeadstagePort.AllConnected);
+            var source = HeadstageData.ReadHeadstageFrames(RhythmFrameBuilder.ToFrames(frames), Chips(Rhd2000ChipId.Rhd2132), bufferSize, HeadstagePort.AllConnected, DeviceName);
             Assert.Throws<ArgumentOutOfRangeException>(() => Collect(source));
         }
 

@@ -20,10 +20,10 @@ namespace OpenEphys.AcquisitionBoard.Tests
 
         public static TheoryData<Rhd2000ChipId?[]> Configurations => new()
         {
-            Slots(),
-            Slots(Rhd2000ChipId.Rhd2132),
-            Slots(null, Rhd2000ChipId.Rhd2216),
-            Slots(Rhd2000ChipId.Rhd2164, null, Rhd2000ChipId.Rhd2132),
+            Chips(),
+            Chips(Rhd2000ChipId.Rhd2132),
+            Chips(null, Rhd2000ChipId.Rhd2216),
+            Chips(Rhd2000ChipId.Rhd2164, null, Rhd2000ChipId.Rhd2132),
             Enumerable.Repeat((Rhd2000ChipId?)Rhd2000ChipId.Rhd2164, 8).ToArray(),
         };
 
@@ -66,7 +66,7 @@ namespace OpenEphys.AcquisitionBoard.Tests
         [Fact]
         public void ReadExternalFrames_ClockAndSampleCount_AreCopied()
         {
-            var frames = Decode(Slots(Rhd2000ChipId.Rhd2132), BufferSize);
+            var frames = Decode(Chips(Rhd2000ChipId.Rhd2132), BufferSize);
             Assert.Equal(Enumerable.Range(0, BufferSize).Select(ClockOf), frames[0].Clock);
             Assert.Equal(Enumerable.Range(0, BufferSize).Select(n => (uint)n), frames[0].SampleCount);
         }
@@ -74,7 +74,7 @@ namespace OpenEphys.AcquisitionBoard.Tests
         [Fact]
         public void ReadExternalFrames_EachFrame_HasNewArrays()
         {
-            var frames = Decode(Slots(Rhd2000ChipId.Rhd2132), 2 * BufferSize);
+            var frames = Decode(Chips(Rhd2000ChipId.Rhd2132), 2 * BufferSize);
             Assert.NotSame(frames[0].Clock, frames[1].Clock);
             Assert.NotSame(frames[0].DigitalIn, frames[1].DigitalIn);
             Assert.NotSame(frames[0].SampleCount, frames[1].SampleCount);
@@ -87,7 +87,7 @@ namespace OpenEphys.AcquisitionBoard.Tests
         {
             var source = ExternalData.ReadExternalFrames(
                 RhythmFrameBuilder.ToFrames(CreateFrames(1, BufferSize, edit: (builder, t) => { if (t == 3) builder.Magic = 0x1234; })),
-                Slots(Rhd2000ChipId.Rhd2132),
+                Chips(Rhd2000ChipId.Rhd2132),
                 BufferSize);
             Assert.Throws<InvalidOperationException>(() => Collect(source));
         }
@@ -98,7 +98,7 @@ namespace OpenEphys.AcquisitionBoard.Tests
         [InlineData(-8)]
         public void ReadExternalFrames_BufferSizeNotPositive_ThrowsArgumentOutOfRange(int bufferSize)
         {
-            var source = ExternalData.ReadExternalFrames(RhythmFrameBuilder.ToFrames(CreateFrames(1, 4)), Slots(Rhd2000ChipId.Rhd2132), bufferSize);
+            var source = ExternalData.ReadExternalFrames(RhythmFrameBuilder.ToFrames(CreateFrames(1, 4)), Chips(Rhd2000ChipId.Rhd2132), bufferSize);
             Assert.Throws<ArgumentOutOfRangeException>(() => Collect(source));
         }
 
@@ -106,7 +106,7 @@ namespace OpenEphys.AcquisitionBoard.Tests
         [Fact]
         public void ReadExternalFrames_BufferSizeFour_Works()
         {
-            var frames = Decode(Slots(Rhd2000ChipId.Rhd2132), 8, bufferSize: 4);
+            var frames = Decode(Chips(Rhd2000ChipId.Rhd2132), 8, bufferSize: 4);
             Assert.Equal(2, frames.Length);
             Assert.Equal(4, frames[0].AnalogData.Cols);
         }

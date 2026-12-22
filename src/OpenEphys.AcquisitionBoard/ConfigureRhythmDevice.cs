@@ -21,10 +21,11 @@ namespace OpenEphys.AcquisitionBoard
     /// synchronously with the amplifier data.
     /// </para>
     /// <para>
-    /// The amplifier chip on each headstage port slot (e.g. <see cref="PortA1Chip"/>) and the cable delay of each
-    /// port (e.g. <see cref="PortACableDelay"/>) are declared in the properties of this operator. When acquisition
-    /// starts, the chip ID of every declared chip is checked against the chip actually connected, and an ADC
-    /// calibration is performed on all chips. A mismatch stops acquisition with an error.
+    /// The amplifier chip on each port, from A1 to D2 (<see cref="PortA1Chip"/> to <see cref="PortD2Chip"/>),
+    /// and the cable delay of each port, from A to D (e.g. <see cref="PortACableDelay"/>), are set in the
+    /// properties of this operator. When acquisition starts, the chip ID of every chip that is set is checked
+    /// against the chip detected on its port, and an ADC calibration is performed on all chips. A mismatch stops
+    /// acquisition with an error.
     /// </para>
     /// <para>
     /// This configuration operator can be linked to data IO operators, such as <see cref="HeadstageData"/>
@@ -572,15 +573,15 @@ namespace OpenEphys.AcquisitionBoard
         internal static List<BoardDataSource> GetStreamDataSources(Rhd2000ChipId?[] chipIds)
         {
             var dataSources = new List<BoardDataSource>();
-            for (int chipIdx = 0; chipIdx < chipIds.Length; ++chipIdx)
+            for (int misoLine = 0; misoLine < chipIds.Length; ++misoLine)
             {
-                var chipId = chipIds[chipIdx];
+                var chipId = chipIds[misoLine];
                 if (chipId.HasValue)
                 {
-                    dataSources.Add((BoardDataSource)chipIdx);
+                    dataSources.Add((BoardDataSource)misoLine);
                     if (chipId.Value == Rhd2000ChipId.Rhd2164)
                     {
-                        dataSources.Add((BoardDataSource)(chipIdx + BoardDataSource.PortA1Ddr));
+                        dataSources.Add((BoardDataSource)(misoLine + BoardDataSource.PortA1Ddr));
                     }
                 }
             }
@@ -644,14 +645,19 @@ namespace OpenEphys.AcquisitionBoard
             };
         }
 
-        internal static void CheckRhd2164Miso(ushort[,,] data, int stream)
+        internal static void CheckRhd2164Streams(ushort[,,] data, int stream, int misoLine)
         {
-            // NB: an RHD2164 uses two consecutive data streams; the second one holds its MISO B data
-            var register59ValueA = data[stream, 2, 23];
-            var register59ValueB = data[stream + 1, 2, 23];
-            if (register59ValueA != RhythmDevice.REGISTER_59_MISO_A || register59ValueB != RhythmDevice.REGISTER_59_MISO_B)
+            // NB: an RHD2164 sends two DDR data streams (Intan's MISO A and MISO B) over a single MISO line, in two
+            // consecutive data streams. Both return the same values for every identification register, so a cable
+            // delay that captures only one phase of the line passes the chip ID check. Register 59 is the only one
+            // that differs between them, so it confirms that the delay captures both phases
+            var register59StreamA = data[stream, 2, 23];
+            var register59StreamB = data[stream + 1, 2, 23];
+            if (register59StreamA != RhythmDevice.REGISTER_59_MISO_A || register59StreamB != RhythmDevice.REGISTER_59_MISO_B)
             {
-                throw new InvalidOperationException($"Invalid MISO configuration for RHD2164 on data stream {stream}.");
+                throw new InvalidOperationException(
+                    $"Cannot read both data streams of the RHD2164 on port {RhythmHelper.GetMisoLineName(misoLine)}. " +
+                    $"Check Port{RhythmHelper.GetPortName(misoLine / 2)}CableDelay.");
             }
         }
 
@@ -660,9 +666,9 @@ namespace OpenEphys.AcquisitionBoard
             // NB: only connected chips have an enabled stream, in the same order as expected.
             // An RHD2164 uses two consecutive streams.
             int stream = 0;
-            for (int chipIdx = 0; chipIdx < expected.Length; chipIdx++)
+            for (int misoLine = 0; misoLine < expected.Length; misoLine++)
             {
-                var expectedId = expected[chipIdx];
+                var expectedId = expected[misoLine];
                 if (!expectedId.HasValue)
                 {
                     continue;
@@ -671,15 +677,18 @@ namespace OpenEphys.AcquisitionBoard
                 var id = ReadDeviceId(data, stream);
                 if (id != expectedId)
                 {
-                    throw new InvalidOperationException(
-                        $"Detected chip ID on port slot {chipIdx} ({(id.HasValue ? id.Value.ToString() : "none")}) does not match the configured chip ({expectedId.Value}).");
+                    var port = RhythmHelper.GetMisoLineName(misoLine);
+                    throw new InvalidOperationException(id.HasValue
+                        ? $"Detected {id.Value} on port {port}, but Port{port}Chip is set to {expectedId.Value}."
+                        : $"No chip detected on port {port}, but Port{port}Chip is set to {expectedId.Value}. " +
+                          $"Check the headstage connection and Port{RhythmHelper.GetPortName(misoLine / 2)}CableDelay.");
                 }
 
                 // NB: only after the chip matches the configuration, which guarantees that both of its streams
                 // were read: a mismatched RHD2164 has a single stream allocated
                 if (id == Rhd2000ChipId.Rhd2164)
                 {
-                    CheckRhd2164Miso(data, stream);
+                    CheckRhd2164Streams(data, stream, misoLine);
                 }
                 stream += expectedId.Value == Rhd2000ChipId.Rhd2164 ? 2 : 1;
             }
