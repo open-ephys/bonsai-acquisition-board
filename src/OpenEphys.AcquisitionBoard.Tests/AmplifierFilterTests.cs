@@ -104,7 +104,7 @@ namespace OpenEphys.AcquisitionBoard.Tests
         public void ValidateDspCutoff_Message_GivesRangeForSampleRate()
         {
             var error = Assert.Throws<ArgumentOutOfRangeException>(() => ConfigureRhythmDevice.ValidateDspCutoff(30000, 5000));
-            Assert.Contains("0.1457 and 3310 Hz", error.Message);
+            Assert.Contains($"{0.1457} and 3310 Hz", error.Message);
         }
 
         [Theory]
