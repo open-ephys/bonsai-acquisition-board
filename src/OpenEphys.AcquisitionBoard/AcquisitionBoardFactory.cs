@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
 using System.Xml.Serialization;
@@ -32,6 +33,13 @@ namespace OpenEphys.AcquisitionBoard
         // NB: implemented by each model with a field initializer, so that it already exists when the
         // MultiDeviceFactory constructor enumerates GetDevices to name the devices
         internal abstract ConfigurePortController PortControl { get; }
+
+        internal static string GetBoardName(int hubId) => hubId switch
+        {
+            PortController.GEN2_HUB_ID => "Acquisition Board (Gen2)",
+            PortController.GEN3_HUB_ID => "Acquisition Board (Gen3)",
+            _ => throw new NotSupportedException($"Unsupported Acquisition Board model (hub ID {hubId}).")
+        };
 
         /// <summary>
         /// Gets or sets the Rhythm device configuration.

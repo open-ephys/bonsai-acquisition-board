@@ -60,9 +60,9 @@ namespace OpenEphys.AcquisitionBoard
                 var hub = context.GetHub(deviceAddress);
                 if (hub.HardwareID != expectedHubId)
                 {
-                    throw new InvalidOperationException($"Invalid hub ID. The connected board is '{hub.Description}' " +
-                        $"(hub ID {hub.HardwareID}), but this configuration node requires hub ID {expectedHubId}. Make sure " +
-                        $"the configuration node matches the connected board model.");
+                    throw new InvalidOperationException(
+                        $"Expected '{AcquisitionBoardFactory.GetBoardName(expectedHubId)}' but found " +
+                        $"'{AcquisitionBoardFactory.GetBoardName(hub.HardwareID)}' (hub ID {hub.HardwareID}).");
                 }
 
                 // NB: the gateware version is checked when the context is created (AcquisitionBoardContextTask)
