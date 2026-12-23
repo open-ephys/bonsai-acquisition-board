@@ -105,8 +105,8 @@ namespace OpenEphys.AcquisitionBoard
                 if (enable && !IsChipPresent(device))
                 {
                     ContextHelper.Validate(ValidationLevel.Permissive,
-                        $"No Bno055 chip was detected for device '{deviceName}' at address {deviceAddress}. Confirm " +
-                        $"that a headstage containing a Bno055 is connected to the corresponding port, or disable this device.");
+                        $"No Bno055 detected for '{deviceName}'. Check the headstage connection. If the headstage has " +
+                        "no Bno055, disable I2C on this port.");
                 }
 
                 device.WriteRegister(DetachableBno055.ENABLE, enable ? 1u : 0);
